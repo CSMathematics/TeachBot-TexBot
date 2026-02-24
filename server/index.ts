@@ -437,7 +437,67 @@ app.get('/api/exercises', async (req, res) => {
             include: { exerciseType: true, topic: true }
         });
 
-        res.json(exercises);
+        // Fetch lineage for each exercise to populate topic.subject, topic.chapter, topic.curriculum etc.
+        const populatedExercises = await Promise.all(exercises.map(async (ex: any) => {
+            if (!ex.topic) return ex;
+
+            let currentTopic = ex.topic;
+            // Map Prisma model field 'nodeType' to expected frontend structure
+            const nType = currentTopic.nodeType.toUpperCase();
+            if (nType === 'PARAGRAPH') {
+                ex.topic.title = currentTopic.title;
+            } else if (nType === 'SECTION') {
+                ex.topic.section = { title: currentTopic.title };
+            } else if (nType === 'CHAPTER') {
+                ex.topic.chapter = { title: currentTopic.title };
+            } else if (nType === 'FIELD') {
+                ex.topic.subject = { title: currentTopic.title };
+            }
+
+            // Traverse up the tree using parentId
+            while (currentTopic.parentId) {
+                const parent = await (prisma as any).syllabusNode.findUnique({
+                    where: { id: currentTopic.parentId },
+                    include: { syllabus: true } // grab syllabus if we reach root
+                });
+                if (!parent) break;
+
+                const pType = parent.nodeType.toUpperCase();
+                if (pType === 'SECTION') {
+                    ex.topic.section = { title: parent.title };
+                } else if (pType === 'CHAPTER') {
+                    ex.topic.chapter = { title: parent.title };
+                } else if (pType === 'FIELD') {
+                    ex.topic.subject = { title: parent.title };
+                    // The field belongs to a syllabus (Curriculum)
+                    if (parent.syllabus) {
+                        ex.topic.curriculum = { title: parent.syllabus.name, gradeLevel: parent.syllabus.gradeLevel };
+                    }
+                }
+
+                // If the parent itself has no parentId, but has syllabusId, fetch the syllabus
+                if (!parent.parentId && parent.syllabusId && !ex.topic.curriculum) {
+                    const syl = await (prisma as any).syllabus.findUnique({ where: { id: parent.syllabusId } });
+                    if (syl) {
+                        ex.topic.curriculum = { title: syl.name, gradeLevel: syl.gradeLevel };
+                    }
+                }
+
+                currentTopic = parent;
+            }
+
+            // If the original topic node had a syllabusId but no parentId, fetch curriculum directly
+            if (!ex.topic.parentId && ex.topic.syllabusId && !ex.topic.curriculum) {
+                const syl = await (prisma as any).syllabus.findUnique({ where: { id: ex.topic.syllabusId } });
+                if (syl) {
+                    ex.topic.curriculum = { title: syl.name, gradeLevel: syl.gradeLevel };
+                }
+            }
+
+            return ex;
+        }));
+
+        res.json(populatedExercises);
     } catch (error) {
         console.error('Error fetching exercises:', error);
         res.status(500).json({ error: 'Failed to fetch exercises' });
@@ -471,9 +531,9 @@ app.post('/api/exercises', async (req, res) => {
         });
 
         res.status(201).json(exercise);
-    } catch (error) {
+    } catch (error: any) {
         console.error('Error creating exercise:', error);
-        res.status(500).json({ error: 'Failed to create exercise' });
+        res.status(500).json({ error: 'Failed to create exercise', details: error.message });
     }
 });
 
@@ -546,6 +606,10 @@ app.delete('/api/exercises/:id', async (req, res) => {
     }
 });
 
-app.listen(port, () => {
-    console.log(`🚀 SaaS API Server running at http://localhost:${port}`);
-});
+export { app };
+
+if (process.env.NODE_ENV !== 'test') {
+    app.listen(port, () => {
+        console.log(`🚀 SaaS API Server running at http://localhost:${port}`);
+    });
+}

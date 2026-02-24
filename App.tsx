@@ -14,6 +14,7 @@ import FlowchartGenerator from './pages/FlowchartGenerator';
 import DocumentStudioLayout from './pages/DocumentStudioLayout';
 import DocumentStudioHome from './pages/DocumentStudioHome';
 import ExerciseCreator from './pages/ExerciseCreator';
+import ExerciseBank from './pages/ExerciseBank';
 
 import DocumentBuilder from './pages/DocumentBuilder';
 import SyllabusNew from './pages/SyllabusNew';
@@ -39,6 +40,7 @@ function App() {
                 <Route path="/create" element={<ExamGenerator />} />
                 <Route path="/worksheet" element={<WorksheetGenerator />} />
                 <Route path="/exercise-creator" element={<ExerciseCreator />} />
+                <Route path="/exercise-bank" element={<ExerciseBank />} />
                 <Route path="/library" element={<Library />} />
                 <Route path="/curriculum/new" element={<SyllabusNew />} />
                 <Route path="/curriculum/editor" element={<Curriculum />} />

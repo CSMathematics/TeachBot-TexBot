@@ -141,7 +141,8 @@ const WorksheetGenerator: React.FC = () => {
                             });
 
                             if (apiResult.exercises?.length > 0) {
-                                allExercises = [...allExercises, ...apiResult.exercises];
+                                apiResult.exercises.forEach(ex => ex.topicId = sec.nodeId);
+                                allExercises.push(...apiResult.exercises);
                             }
                         }
 
@@ -178,6 +179,7 @@ const WorksheetGenerator: React.FC = () => {
                         })));
 
                         const allExercises = results.flatMap(r => r.exercises || []);
+                        allExercises.forEach(ex => ex.topicId = selectedNodeIds[0] || 'mock');
                         setResult({ exercises: allExercises, count: allExercises.length });
                     } else {
                         // Global Simple Mode: single call
@@ -192,6 +194,7 @@ const WorksheetGenerator: React.FC = () => {
                                 exerciseTypes: exerciseTypes.length > 0 ? exerciseTypes : undefined
                             });
                             exercises = apiResult.exercises;
+                            exercises.forEach(ex => ex.topicId = selectedNodeIds[0] || 'mock');
                         } catch (error) {
                             console.error("API Error in WorksheetGenerator:", error);
                             throw error;
@@ -224,7 +227,7 @@ const WorksheetGenerator: React.FC = () => {
         createdAt: new Date().toISOString(),
         questions: result.exercises.map((ex, i) => ({
             id: `q${i + 1}`,
-            syllabusId: 'mock',
+            syllabusId: ex.topicId || selectedNodeIds[0] || 'mock',
             parentId: null,
             nodeType: 'PARAGRAPH',
             orderIndex: i,
@@ -261,6 +264,62 @@ const WorksheetGenerator: React.FC = () => {
     const handleDownloadSource = () => {
         pipeline.handleDownloadSource(mockExam, 'worksheet');
         toast('Το αρχείο .tex κατέβηκε!', 'success');
+    };
+
+    const handleSaveSingleQuestionToBank = async (q: any) => {
+        try {
+            const data = {
+                title: `Άσκηση από Φυλλάδιο`,
+                content: q.content,
+                difficulty: q.difficulty === 'Easy' ? 1 : q.difficulty === 'Medium' ? 3 : 5,
+                typeId: null,
+                hasSolution: !!q.solution,
+                solution: q.solution,
+                tags: q.tags || [],
+                isPublic: false,
+                ownerId: 'user_1',
+                topicId: q.syllabusId && q.syllabusId !== 'mock' ? q.syllabusId : (selectedNodeIds[0] || null),
+            };
+            const res = await fetch('/api/exercises', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+            if (!res.ok) throw new Error('Αποτυχία αποθήκευσης');
+            toast('Η άσκηση αποθηκεύτηκε στην Τράπεζα!', 'success');
+        } catch (e: any) {
+            toast(e.message, 'error');
+        }
+    };
+
+    const handleSaveAllQuestionsToBank = async () => {
+        if (!mockExam || mockExam.questions.length === 0) return;
+        try {
+            let successCount = 0;
+            for (const q of mockExam.questions) {
+                const data = {
+                    title: `Άσκηση από Φυλλάδιο (${useManualTopic ? manualTopic : topic})`,
+                    content: q.content,
+                    difficulty: q.difficulty === 'Easy' ? 1 : q.difficulty === 'Medium' ? 3 : 5,
+                    typeId: null,
+                    hasSolution: !!q.solution,
+                    solution: q.solution,
+                    tags: q.tags || [],
+                    isPublic: false,
+                    ownerId: 'user_1',
+                    topicId: q.syllabusId && q.syllabusId !== 'mock' ? q.syllabusId : (selectedNodeIds[0] || null),
+                };
+                const res = await fetch('/api/exercises', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                if (res.ok) successCount++;
+            }
+            toast(`Αποθηκεύτηκαν ${successCount} ασκήσεις στην Τράπεζα!`, 'success');
+        } catch (e: any) {
+            toast('Σφάλμα κατά την μαζική αποθήκευση.', 'error');
+        }
     };
 
     return (
@@ -599,11 +658,14 @@ const WorksheetGenerator: React.FC = () => {
                                     difficulty: difficulty
                                 };
                                 if (pipeline.handleSave(mockExam, extraData)) {
-                                    toast('Αποθηκεύτηκε στη βιβλιοθήκη!', 'success');
+                                    toast('Το φυλλάδιο αποθηκεύτηκε στη βιβλιοθήκη!', 'success');
                                 }
                             }
                         }}>
-                            <Save className="h-4 w-4" /> Αποθήκευση
+                            <Save className="h-4 w-4 text-emerald-600" /> Save Document
+                        </Button>
+                        <Button variant="outline" size="sm" className="gap-2" disabled={!mockExam || mockExam.questions.length === 0} onClick={handleSaveAllQuestionsToBank}>
+                            <BookOpen className="h-4 w-4 text-blue-600" /> Save All to Bank
                         </Button>
                         <Button size="sm" className="gap-2" disabled={!result} onClick={handleDownloadSource}>
                             <Download className="h-4 w-4" /> Export LaTeX
@@ -638,6 +700,7 @@ const WorksheetGenerator: React.FC = () => {
                             onExamChange={handleExamChange}
                             templateConfig={templateConfig}
                             onConfigChange={pipeline.setTemplateConfig}
+                            onSaveQuestion={handleSaveSingleQuestionToBank}
                         />
                     )}
 

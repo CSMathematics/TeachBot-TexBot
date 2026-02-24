@@ -25,6 +25,7 @@ interface PdfPreviewProps {
   onExamChange?: (exam: Exam) => void;
   templateConfig?: TemplateConfig;
   onConfigChange?: (config: TemplateConfig) => void;
+  onSaveQuestion?: (q: any) => void;
   className?: string;
 }
 
@@ -33,6 +34,7 @@ const PdfPreview: React.FC<PdfPreviewProps> = ({
   onExamChange,
   templateConfig,
   onConfigChange,
+  onSaveQuestion,
   className
 }) => {
   const [solutionsMode, setSolutionsMode] = useState<'none' | 'inline' | 'separate'>('none');
@@ -324,7 +326,12 @@ const PdfPreview: React.FC<PdfPreviewProps> = ({
                               </div>
                               <div className="text-base leading-relaxed font-serif pl-10 pr-2 relative">
                                 <LatexRenderer latex={q.content} />
-                                <Edit3 className="absolute -left-6 top-0 w-3.5 h-3.5 text-gray-300 opacity-0 group-hover/q:opacity-100 transition-opacity" />
+                                <div className="absolute -left-6 top-0 flex flex-col gap-2 opacity-0 group-hover/q:opacity-100 transition-opacity">
+                                  <Edit3 className="w-4 h-4 text-gray-400 hover:text-blue-500 cursor-pointer" title="Επεξεργασία" onClick={() => setEditingQuestionId(q.id)} />
+                                  {onSaveQuestion && (
+                                    <Save className="w-4 h-4 text-gray-400 hover:text-emerald-500 cursor-pointer" title="Αποθήκευση στην Τράπεζα" onClick={(e) => { e.stopPropagation(); onSaveQuestion(q); }} />
+                                  )}
+                                </div>
                               </div>
                               {q.tags && q.tags.length > 0 && (
                                 <div className="flex gap-2 flex-wrap mt-2 pl-10 opacity-70">

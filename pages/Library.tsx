@@ -8,10 +8,10 @@ import { generateLatexFromExam } from '../lib/latexGenerator';
 import { getLibrary, deleteExam, duplicateExam } from '../services/storageService';
 import { TemplateConfig, DEFAULT_TEMPLATE_CONFIG } from '../services/templateService';
 import { Exam } from '../types';
-
-// ... (existing imports)
+import { useToast } from '../components/Toast';
 
 const Library: React.FC = () => {
+    const { toast } = useToast();
     const [items, setItems] = useState<Exam[]>([]);
     const [search, setSearch] = useState('');
     const [typeFilter, setTypeFilter] = useState<'all' | 'exam' | 'worksheet'>('all');
@@ -54,6 +54,32 @@ const Library: React.FC = () => {
         a.download = `${filename}.tex`;
         a.click();
         URL.revokeObjectURL(url);
+    };
+
+    const handleSaveSingleQuestionToBank = async (q: any) => {
+        try {
+            const data = {
+                title: `Άσκηση από Βιβλιοθήκη`,
+                content: q.content,
+                difficulty: q.difficulty === 'Easy' ? 1 : q.difficulty === 'Medium' ? 3 : 5,
+                typeId: null,
+                hasSolution: !!q.solution,
+                solution: q.solution,
+                tags: q.tags || [],
+                isPublic: false,
+                ownerId: 'user_1',
+                topicId: q.syllabusId && q.syllabusId !== 'mock' ? q.syllabusId : null,
+            };
+            const res = await fetch('/api/exercises', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+            if (!res.ok) throw new Error('Αποτυχία αποθήκευσης');
+            toast('Η άσκηση αποθηκεύτηκε στην Τράπεζα!', 'success');
+        } catch (e: any) {
+            toast(e.message, 'error');
+        }
     };
 
     const filtered = useMemo(() => {
@@ -391,6 +417,7 @@ const Library: React.FC = () => {
                             }}
                             templateConfig={templateConfig}
                             onConfigChange={setTemplateConfig}
+                            onSaveQuestion={handleSaveSingleQuestionToBank}
                         />
                     </div>
                 </div>

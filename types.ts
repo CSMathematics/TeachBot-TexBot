@@ -241,6 +241,7 @@ export interface ExerciseResult {
   metadata: Record<string, unknown>;
   raw_equation?: string;
   solution?: string;
+  topicId?: string;
 }
 
 export interface LatexResult {

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Wand2, BookOpen, GraduationCap, Settings, Bot, FileText, GitBranch, Layout, LayoutTemplate, Square, SquarePen } from 'lucide-react';
+import { LayoutDashboard, Wand2, BookOpen, GraduationCap, Settings, Bot, FileText, GitBranch, Layout, LayoutTemplate, Square, SquarePen, Database } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { AGENT_REGISTRY } from '../services/agentRegistry';
 
@@ -14,6 +14,7 @@ const links = [
   { to: '/flowchart', icon: GitBranch, label: 'Flowchart' },
   { to: '/studio/template', icon: LayoutTemplate, label: 'Templates' },
   { to: '/library', icon: BookOpen, label: 'Library' },
+  { to: '/exercise-bank', icon: Database, label: 'Exercise Bank' },
   { to: '/curriculum', icon: GraduationCap, label: 'Curriculum' },
   { to: '/settings', icon: Settings, label: 'Settings' },
 ];
