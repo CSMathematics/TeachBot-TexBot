@@ -1,80 +1,80 @@
 import sys
 import os
 
-class BibliographyManager:
+# Add project root
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../'))
+if PROJECT_ROOT not in sys.path:
+    sys.path.append(PROJECT_ROOT)
+
+from agents.documents.base_agent import BaseDocumentAgent
+
+
+class BibliographyManager(BaseDocumentAgent):
     """
     Role: The "Citation Manager"
-    Responsibility: Handle references.
+    Responsibility: Handle references and bibliography.
     """
     def __init__(self, api_key=None):
-        self.role = "Citation Manager"
-        try:
-             from core.llm import LLMService
-             self.llm = LLMService(api_key=api_key)
-        except ImportError:
-             self.llm = None
+        super().__init__(
+            agent_name="bibliography-manager",
+            role="Citation Manager — manages BibTeX/BibLaTeX references",
+            api_key=api_key,
+        )
 
-    def _load_agent_definition(self) -> str:
-        """
-        Loads the agent definition from bibliography-manager.md in the same directory.
-        """
-        try:
-            agent_file = os.path.join(os.path.dirname(__file__), "bibliography-manager.md")
-            if os.path.exists(agent_file):
-                with open(agent_file, "r", encoding="utf-8") as f:
-                    return f.read()
-        except Exception:
-            pass
-        return "Role: Citation Manager\nResponsibility: Manage BibTeX references."
-
-    def format_citation(self, source, style="apa"):
+    def format_citation(self, source: str, style: str = "authoryear",
+                         backend: str = "biblatex") -> dict:
         """
         Formats a citation using LLM if available, or fallback.
+
+        Args:
+            source:  Source description or identifier.
+            style:   Citation style (authoryear, numeric, alphabetic, apa, ieee).
+            backend: Bibliography backend (biblatex or bibtex).
         """
         print(f"Agent {self.role}: formatting citation for '{source}'...")
-        
-        if self.llm:
-            try:
-                from core.workflow_loader import load_workflow
-                from core.skill_loader import load_skill
-                workflow_spec = load_workflow("bibliography", domain="documents")
-                latex_skill = load_skill("latex_core")
-            except ImportError:
-                 workflow_spec = "Format a citation."
-                 latex_skill = "Use standard BibTeX."
 
-            agent_definition = self._load_agent_definition()
+        system_prompt = self._build_system_prompt(
+            task_description=(
+                f"Task: Format a bibliography entry for '{source}'.\n"
+                f"Backend: {backend}\n"
+                f"Style: {style}\n\n"
+                f"If backend is 'biblatex' (preferred/modern):\n"
+                f"- Use @article, @book, @inproceedings, @thesis, @online, etc.\n"
+                f"- Include: author, title, year, doi (if available)\n"
+                f"- For Greek entries: add langid = {{greek}}\n"
+                f"- Document usage: \\\\usepackage[backend=biber, style={style}]{{biblatex}}\n\n"
+                f"If backend is 'bibtex' (legacy):\n"
+                f"- Use standard BibTeX format\n"
+                f"- Supported styles: plain, alpha, apa, ieee\n\n"
+                f"Return ONLY the BibTeX/BibLaTeX entry code."
+            ),
+            workflow_name="bibliography",
+        )
 
-            system_prompt = f"""You are a Bibliography Expert.
-            
-            === AGENT DEFINITION & RULES ===
-            {agent_definition}
+        user_prompt = (
+            f"Format the citation for '{source}' using {backend} "
+            f"with '{style}' style. Return the LaTeX/BibTeX code."
+        )
 
-            === LATEX SKILLS & CONVENTIONS ===
-            {latex_skill}
-            === END SKILLS ===
+        latex_code = self._generate_with_llm(user_prompt, system_prompt)
 
-            === WORKFLOW SPECIFICATION ===
-            {workflow_spec}
-            === END WORKFLOW ===
-            """
-            
-            user_prompt = f"Format the citation for '{source}' in '{style}' style. Return the LaTeX/BibTeX code."
-            
-            try:
-                response = self.llm.generate(user_prompt, system_instruction=system_prompt)
-                
-                # Cleanup markdown code blocks
-                if "```latex" in response:
-                    return response.split("```latex")[1].split("```")[0].strip()
-                elif "```" in response:
-                    return response.split("```")[1].split("```")[0].strip()
-                return response
-            except Exception as e:
-                print(f"LLM generation failed: {e}")
+        if latex_code:
+            return self._build_result(
+                latex_code, "bibliography",
+                metadata={"source": source, "style": style, "backend": backend, "generator": "AI"},
+                must_be_complete=False,
+            )
 
-        return f"\\cite{{{source}}}"
+        # Fallback
+        return self._build_result(
+            f"@misc{{{source},\n  author = {{}},\n  title = {{{source}}},\n  year = {{}},\n}}",
+            "bibliography",
+            metadata={"source": source, "style": style, "generator": "Template"},
+            must_be_complete=False,
+        )
+
 
 if __name__ == "__main__":
     manager = BibliographyManager()
-    print(manager.format_citation("euclid"))
+    result = manager.format_citation("euclid")
+    print(result["latex"])

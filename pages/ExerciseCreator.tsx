@@ -12,6 +12,8 @@ import { cn } from '../lib/utils';
 import { useToast } from '../components/Toast';
 import { ExerciseEditForm } from '../components/ExerciseEditForm';
 import LatexRenderer from '../components/LatexRenderer';
+import { SplitEditorPreview } from '../components/doc-studio/SplitEditorPreview';
+import { useLatexCompile } from '../hooks/useLatexCompile';
 
 // A local mock of how we track the exercise state
 interface CurrentExercise {
@@ -26,6 +28,9 @@ const ExerciseCreator: React.FC = () => {
     // Editor State
     const [activeTab, setActiveTab] = useState<'preview' | 'code'>('preview');
     const [loading, setLoading] = useState(false);
+
+    // Compilation State
+    const { isCompiling, pdfUrl, compileError, autoCompile, setAutoCompile, compile } = useLatexCompile(false);
 
     // Generation Params
     const [topic, setTopic] = useState('');
@@ -357,7 +362,7 @@ const ExerciseCreator: React.FC = () => {
                             onClick={() => setActiveTab('code')}
                             className={cn("text-sm font-medium px-4 py-1.5 rounded-md transition-all flex items-center gap-2", activeTab === 'code' ? "bg-background shadow-sm text-primary" : "text-muted-foreground hover:text-foreground")}
                         >
-                            <Code className="w-4 h-4" /> LaTeX Editor
+                            <Code className="w-4 h-4" /> Editor & PDF
                         </button>
                     </div>
                     {exercise && (
@@ -405,16 +410,24 @@ const ExerciseCreator: React.FC = () => {
                     )}
 
                     {exercise && !loading && activeTab === 'code' && (
-                        <Card className="w-full max-w-4xl h-full flex flex-col shadow-lg border-0 overflow-hidden">
-                            <CardContent className="p-0 bg-[#282c34] flex-1 flex flex-col">
-                                <textarea
-                                    className="w-full h-full p-6 bg-transparent text-[#abb2bf] font-mono text-sm resize-none focus:outline-none focus:ring-0"
-                                    value={editedLatex}
-                                    onChange={(e) => setEditedLatex(e.target.value)}
-                                    spellCheck={false}
+                        <div className="w-full max-w-4xl h-full flex flex-col shadow-lg border rounded-md overflow-hidden bg-background">
+                            <div className="flex flex-row items-center justify-between p-2 border-b bg-card">
+                                <span className="font-semibold text-sm px-4">LaTeX Editor & PDF Output</span>
+                            </div>
+                            <div className="flex-1 overflow-hidden relative">
+                                <SplitEditorPreview
+                                    code={editedLatex}
+                                    onChange={setEditedLatex}
+                                    title={metadata.title || "Άσκηση"}
+                                    isCompiling={isCompiling}
+                                    onCompile={() => compile([{ name: 'main.tex', content: editedLatex }])}
+                                    autoCompile={autoCompile}
+                                    setAutoCompile={setAutoCompile}
+                                    compileError={compileError}
+                                    pdfUrl={pdfUrl}
                                 />
-                            </CardContent>
-                        </Card>
+                            </div>
+                        </div>
                     )}
                 </div>
             </div>

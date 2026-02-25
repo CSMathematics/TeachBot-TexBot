@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 
 // ─── Types ──────────────────────────────────────────────────────────
 
@@ -132,8 +132,13 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         localStorage.removeItem(STORAGE_KEY);
     }, []);
 
+    const contextValue = useMemo(
+        () => ({ settings, updateSetting, updateSettings, resetSettings, resolvedTheme }),
+        [settings, updateSetting, updateSettings, resetSettings, resolvedTheme]
+    );
+
     return (
-        <SettingsContext.Provider value={{ settings, updateSetting, updateSettings, resetSettings, resolvedTheme }}>
+        <SettingsContext.Provider value={contextValue}>
             {children}
         </SettingsContext.Provider>
     );

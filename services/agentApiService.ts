@@ -7,6 +7,11 @@ import {
     ExerciseResult, LatexResult, AgentResponse
 } from '../types';
 
+export interface PgfplotsParams {
+    description: string;
+    type?: string;
+}
+
 // ─── Config ─────────────────────────────────────────────────────────
 
 function getApiBase(): string {
@@ -157,6 +162,10 @@ export async function apiBuildDocument(params: DocumentParams): Promise<LatexRes
 
 export async function apiGenerateFigure(params: FigureParams): Promise<LatexResult> {
     return apiCall('/api/generate-figure', params);
+}
+
+export async function apiGeneratePgfplots(params: PgfplotsParams): Promise<LatexResult> {
+    return apiCall('/api/generate-pgfplots', params);
 }
 
 export async function apiFormatTable(params: TableParams): Promise<LatexResult> {

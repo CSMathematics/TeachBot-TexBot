@@ -2,15 +2,14 @@ import React, { useState } from 'react';
 import { Button, Input, Textarea, Select, Label } from '../components/ui';
 import { FileText, Wand2, RefreshCw } from 'lucide-react';
 import { apiBuildDocument } from '../services/agentApiService';
-import { DocumentEditor } from '../components/DocumentEditor';
-import { StudioWorkspace } from '../components/doc-studio/StudioWorkspace';
+import { DocStudioContainer } from '../components/doc-studio/DocStudioContainer';
 
 const DocumentBuilder: React.FC = () => {
     const [loading, setLoading] = useState(false);
     const [docType, setDocType] = useState<'article' | 'report' | 'cv' | 'letter'>('article');
     const [title, setTitle] = useState('');
     const [content, setContent] = useState('');
-    const [generatedCode, setGeneratedCode] = useState('');
+    const [generatedCode, setGeneratedCode] = useState<string | null>(null);
 
     const handleGenerate = async () => {
         if (!title) return;
@@ -76,19 +75,13 @@ const DocumentBuilder: React.FC = () => {
     );
 
     return (
-        <StudioWorkspace
+        <DocStudioContainer
             title="Article Writer"
             icon={FileText}
             iconColor="text-orange-500"
             iconBgColor="bg-orange-500/10"
             configPanel={configPanel}
-            previewPanel={
-                <DocumentEditor
-                    initialCode={generatedCode || "% Generated LaTeX will appear here..."}
-                    title={title || "Untitled Document"}
-                    isGenerating={loading}
-                />
-            }
+            injectedCode={generatedCode}
         />
     );
 };

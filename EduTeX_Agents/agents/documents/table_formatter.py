@@ -1,119 +1,118 @@
 import sys
 import os
 
-class TableFormatter:
+# Add project root
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../'))
+if PROJECT_ROOT not in sys.path:
+    sys.path.append(PROJECT_ROOT)
+
+from agents.documents.base_agent import BaseDocumentAgent
+
+
+class TableFormatter(BaseDocumentAgent):
     """
     Role: The "Table Wizard"
     Responsibility: Create complex LaTeX tables.
     """
     def __init__(self, api_key=None):
-        self.role = "Table Wizard"
-        try:
-             from core.llm import LLMService
-             self.llm = LLMService(api_key=api_key)
-        except ImportError:
-             self.llm = None
+        super().__init__(
+            agent_name="table-formatter",
+            role="Table Wizard — creates professional LaTeX tables",
+            api_key=api_key,
+        )
 
-    def _load_agent_definition(self) -> str:
-        """
-        Loads the agent definition from table-formatter.md in the same directory.
-        """
-        try:
-            agent_file = os.path.join(os.path.dirname(__file__), "table-formatter.md")
-            if os.path.exists(agent_file):
-                with open(agent_file, "r", encoding="utf-8") as f:
-                    return f.read()
-        except Exception:
-            pass
-        return "Role: Table Wizard\nResponsibility: Format LaTeX tables."
-
-    def format_table(self, data: list, headers: list, style: str = "booktabs") -> dict:
+    def format_table(self, data: list, headers: list,
+                      style: str = "booktabs") -> dict:
         """
         API Wrapper: Formats a table.
+
+        Args:
+            data:    List of row lists.
+            headers: List of header strings.
+            style:   Table style (booktabs, tabularray, longtable).
         """
         print(f"Agent {self.role}: formatting table with style '{style}'...")
-        
-        if self.llm:
-            try:
-                from core.workflow_loader import load_workflow
-                from core.skill_loader import load_skill
-                workflow_spec = load_workflow("table", domain="documents")
-                latex_skill = load_skill("latex_core")
-            except ImportError:
-                 workflow_spec = "Create a LaTeX table."
-                 latex_skill = "Use standard LaTeX."
 
-            agent_definition = self._load_agent_definition()
+        system_prompt = self._build_system_prompt(
+            task_description=(
+                f"Task: Format the following data as a LaTeX table.\n"
+                f"Style: {style}\n\n"
+                f"Rules (MANDATORY):\n"
+                f"- ❌ NO vertical rules (|) ever\n"
+                f"- ✅ Use booktabs: \\\\toprule, \\\\midrule, \\\\bottomrule\n"
+                f"- ✅ Right-align numeric columns\n"
+                f"- ✅ Bold headers\n"
+                f"- ✅ Wrap in table environment with \\\\caption and \\\\label{{tab:...}}\n"
+                f"- ✅ Use siunitx S columns for decimal alignment when appropriate\n"
+                f"- ✅ Use p{{}} or X columns for long text\n\n"
+                f"If style is 'tabularray':\n"
+                f"- Use \\\\begin{{tblr}} instead of tabular\n"
+                f"- Use row{{1}} = {{font=\\\\bfseries}} for header\n\n"
+                f"If style is 'longtable':\n"
+                f"- Use \\\\begin{{longtable}} for multi-page tables\n"
+                f"- Include \\\\endhead / \\\\endfoot directives\n\n"
+                f"Provide ONLY the LaTeX code snippet (no documentclass)."
+            ),
+            workflow_name="table",
+        )
 
-            system_prompt = f"""You are a LaTeX Table Expert.
-            
-            === AGENT DEFINITION & RULES ===
-            {agent_definition}
+        user_prompt = (
+            f"Format the following data as a LaTeX table using '{style}' style.\n"
+            f"Headers: {headers}\nData: {data}"
+        )
 
-            === LATEX SKILLS & CONVENTIONS ===
-            {latex_skill}
-            === END SKILLS ===
+        latex_code = self._generate_with_llm(user_prompt, system_prompt)
 
-            === WORKFLOW SPECIFICATION ===
-            {workflow_spec}
-            === END WORKFLOW ===
-            """
-            
-            user_prompt = f"Format the following data as a LaTeX table using '{style}' style.\nHeaders: {headers}\nData: {data}"
-            
-            try:
-                response = self.llm.generate(user_prompt, system_instruction=system_prompt)
-                # Naive extraction if LLM returns text
-                latex_code = response
-                if "```latex" in response:
-                    latex_code = response.split("```latex")[1].split("```")[0].strip()
-                elif "```" in response:
-                    latex_code = response.split("```")[1].split("```")[0].strip()
-                    
-                return {
-                    "latex": latex_code,
-                    "type": "table",
-                    "metadata": {"style": style, "rows": len(data)}
-                }
-            except Exception as e:
-                print(f"LLM generation failed: {e}")
-                # Fallback to manual generation logic
-        
-        # Combine headers and data for the internal generator (Fallback)
+        if latex_code:
+            return self._build_result(
+                latex_code, "table",
+                metadata={"style": style, "rows": len(data), "generator": "AI"},
+                must_be_complete=False,
+            )
+
+        # Fallback — proper booktabs style (no vertical rules!)
         combined_data = []
         if headers:
             combined_data.append(headers)
         combined_data.extend(data)
-        
-        latex_code = self._generate_manual(combined_data, caption="Generated Table")
-        
-        return {
-            "latex": latex_code,
-            "type": "table",
-            "metadata": {"style": style, "rows": len(data)}
-        }
 
-    def _generate_manual(self, data, caption="My Table"):
+        latex_code = self._generate_manual(combined_data, caption="Generated Table")
+
+        return self._build_result(
+            latex_code, "table",
+            metadata={"style": style, "rows": len(data), "generator": "Template"},
+            must_be_complete=False,
+        )
+
+    def _generate_manual(self, data: list, caption: str = "My Table") -> str:
         """
-        Generates a LaTeX table from a list of lists (Legacy/Fallback).
+        Generates a LaTeX table from a list of lists using booktabs (best practice).
         """
-        if not data: return "% No data for table"
-        
+        if not data:
+            return "% No data for table"
+
         num_cols = len(data[0])
-        col_def = "|" + "c|" * num_cols
-        
-        latex = "\\begin{table}[h]\n\\centering\n"
-        latex += f"\\begin{{tabular}}{{{col_def}}}\n\\hline\n"
-        
-        for row in data:
-            latex += " & ".join(str(x) for x in row) + " \\\\\n\\hline\n"
-            
-        latex += f"\\end{{tabular}}\n\\caption{{{caption}}}\n\\end{{table}}"
-        
+        # Use left-align for text, right-align default
+        col_def = "l" + " c" * (num_cols - 1)
+
+        latex = "\\begin{table}[htbp]\n\\centering\n"
+        latex += f"\\begin{{tabular}}{{{col_def}}}\n\\toprule\n"
+
+        for i, row in enumerate(data):
+            row_str = " & ".join(f"\\textbf{{{x}}}" if i == 0 else str(x) for x in row)
+            latex += row_str + " \\\\\n"
+            if i == 0:
+                latex += "\\midrule\n"
+
+        latex += "\\bottomrule\n"
+        latex += f"\\end{{tabular}}\n\\caption{{{caption}}}\n\\label{{tab:generated}}\n\\end{{table}}"
+
         return latex
+
 
 if __name__ == "__main__":
     formatter = TableFormatter()
     data = [["Row 1", "Val 1"], ["Row 2", "Val 2"]]
     headers = ["Header 1", "Header 2"]
-    print(formatter.format_table(data, headers))
+    result = formatter.format_table(data, headers)
+    print(result["latex"])

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { FileText, Layout, Image, Table as TableIcon, Presentation, BookOpen, LayoutTemplate } from 'lucide-react';
+import { FileText, Layout, Image, Table as TableIcon, Presentation, BookOpen, LayoutTemplate, LineChart } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardDescription } from '../components/ui';
 
 const DocumentStudioHome: React.FC = () => {
@@ -8,6 +8,7 @@ const DocumentStudioHome: React.FC = () => {
         { title: 'Article Writer', description: 'Create academic papers and reports', icon: FileText, color: 'text-orange-500', href: '/studio/document' },
         { title: 'Presentation Maker', description: 'Generate Beamer slides', icon: Presentation, color: 'text-blue-500', href: '/studio/presentation' },
         { title: 'Figure Wizard', description: 'Create TikZ figures and plots', icon: Image, color: 'text-green-500', href: '/studio/figure' },
+        { title: 'PGFPlots Specialist', description: 'Advanced 2D/3D Data Plots', icon: LineChart, color: 'text-teal-500', href: '/studio/pgfplots' },
         { title: 'Table Architect', description: 'Format complex LaTeX tables', icon: TableIcon, color: 'text-purple-500', href: '/studio/table' },
         { title: 'Bibliography Manager', description: 'Format citations (BibTeX)', icon: BookOpen, color: 'text-yellow-500', href: '/studio/bibliography' },
         { title: 'Template Curator', description: 'Browse LaTeX templates', icon: LayoutTemplate, color: 'text-pink-500', href: '/studio/template' },

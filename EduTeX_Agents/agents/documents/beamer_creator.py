@@ -1,127 +1,118 @@
 import sys
 import os
 
-class BeamerCreator:
+# Add project root
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../'))
+if PROJECT_ROOT not in sys.path:
+    sys.path.append(PROJECT_ROOT)
+
+from agents.documents.base_agent import BaseDocumentAgent
+
+
+class BeamerCreator(BaseDocumentAgent):
     """
     Role: The "Presentation Maker"
     Responsibility: Create Beamer slides from content.
     """
     def __init__(self, api_key=None):
-        self.role = "Presentation Maker"
-        try:
-             from core.llm import LLMService
-             self.llm = LLMService(api_key=api_key)
-        except ImportError:
-             self.llm = None
+        super().__init__(
+            agent_name="beamer-creator",
+            role="Presentation Maker — creates Beamer slides",
+            api_key=api_key,
+        )
 
     def create_presentation(self, slides_data, title="Presentation"):
-        # Legacy
+        """Legacy method."""
         return ""
 
-    def _load_agent_definition(self) -> str:
-        """
-        Loads the agent definition from beamer-creator.md in the same directory.
-        """
-        try:
-            current_dir = os.path.dirname(__file__)
-            file_path = os.path.join(current_dir, "beamer-creator.md")
-            if os.path.exists(file_path):
-                with open(file_path, 'r', encoding='utf-8') as f:
-                    return f.read()
-            else:
-                print(f"Warning: Agent definition not found at {file_path}")
-                return ""
-        except Exception as e:
-            print(f"Error loading agent definition: {e}")
-            return ""
-
-    def create(self, title: str, topic: str, slide_count: int) -> dict:
+    def create(self, title: str, topic: str, slide_count: int,
+               theme: str = "Madrid", aspect_ratio: str = "169") -> dict:
         """
         API Wrapper: Creates a detailed Beamer presentation using LLM.
         """
         print(f"Agent {self.role}: Creating presentation on '{topic}'...")
-        
-        if self.llm:
-            try:
-                from core.workflow_loader import load_workflow
-                from core.skill_loader import load_skill
-                workflow_spec = load_workflow("presentation", domain="documents")
-                latex_skill = load_skill("latex_core")
-            except ImportError:
-                 workflow_spec = "Create standard Beamer slides."
-                 latex_skill = "Use standard LaTeX."
 
-            agent_definition = self._load_agent_definition()
+        system_prompt = self._build_system_prompt(
+            task_description=(
+                f"Task: Create a Beamer presentation in LaTeX.\n"
+                f"Topic: {topic}\n"
+                f"Title: {title}\n"
+                f"Slide Count: {slide_count}\n"
+                f"Theme: {theme}\n"
+                f"Aspect Ratio: {aspect_ratio}\n"
+                f"Language: Greek (use babel)\n\n"
+                f"Output MUST be valid LaTeX code.\n"
+                f"Structure:\n"
+                f"1. Preamble (\\\\usetheme{{{theme}}}, aspectratio={aspect_ratio})\n"
+                f"2. Title Page (\\\\frame{{\\\\titlepage}})\n"
+                f"3. {slide_count} content slides\n\n"
+                f"Design Rules:\n"
+                f"- Max 6 bullet points per slide, max 6 words per bullet\n"
+                f"- Use \\\\pause for progressive reveal\n"
+                f"- Use \\\\begin{{columns}} for side-by-side layout\n"
+                f"- Use block/alertblock/exampleblock for emphasis\n"
+                f"- Ensure valid syntax for itemize/enumerate/columns"
+            ),
+            workflow_name="presentation",
+        )
 
-            system_prompt = f"""You are an academic presentation expert.
-            
-            === AGENT DEFINITION & RULES ===
-            {agent_definition}
-            === END AGENT DEFINITION ===
+        user_prompt = (
+            f"Create a {slide_count}-slide presentation about {topic} "
+            f"titled '{title}'."
+        )
 
-            === LATEX SKILLS & CONVENTIONS ===
-            {latex_skill}
-            === END SKILLS ===
+        latex_code = self._generate_with_llm(user_prompt, system_prompt)
 
-            Use the following workflow specification:
-            
-            === WORKFLOW SPECIFICATION ===
-            {workflow_spec}
-            === END SPECIFICATION ===
+        if latex_code:
+            return self._build_result(
+                latex_code, "beamer",
+                metadata={"slides": slide_count, "theme": theme, "generator": "AI"},
+            )
 
-            Task: Create a Beamer presentation in LaTeX.
-            Topic: {topic}
-            Title: {title}
-            Slide Count: {slide_count}
-            Language: Greek (use babel)
-            
-            Output MUST be valid LaTeX code.
-            Structure:
-            1. Preamble (theme: Madrid)
-            2. Title Page
-            3. {slide_count} content slides
-            
-            Ensure valid syntax for itemize/enumerate/columns.
-            """
-            
-            user_prompt = f"Create a {slide_count}-slide presentation about {topic} titled '{title}'."
-            
-            try:
-                latex_code = self.llm.generate(user_prompt, system_instruction=system_prompt)
-                 # Cleanup
-                if latex_code.startswith("```latex"): latex_code = latex_code[8:]
-                if latex_code.startswith("```"): latex_code = latex_code[3:]
-                if latex_code.endswith("```"): latex_code = latex_code[:-3]
-                
-                return {
-                    "latex": latex_code,
-                    "type": "beamer",
-                    "metadata": {"slides": slide_count, "generator": "AI"}
-                }
-            except Exception as e:
-                print(f"LLM Error in BeamerCreator: {e}")
+        # Fallback
+        latex_code = self._fallback_template(title, topic, slide_count, theme, aspect_ratio)
+        return self._build_result(
+            latex_code, "beamer",
+            metadata={"slides": slide_count, "theme": theme, "generator": "Template"},
+        )
 
-        # Mock fallback
-        slides = []
+    def _fallback_template(self, title: str, topic: str, slide_count: int,
+                            theme: str, aspect_ratio: str) -> str:
+        """Generate a proper fallback Beamer template."""
+        slides_tex = ""
         for i in range(1, slide_count + 1):
-            slides.append({
-                "title": f"Slide {i}: {topic} Part {i}",
-                "content": f"\\begin{{itemize}}\n  \\item Point 1 about {topic}\n  \\item Point 2\n\\end{{itemize}}"
-            })
-            
-        # Re-use the old logic if needed, or just return basic template
-        latex = f"\\documentclass{{beamer}}\n\\usetheme{{Madrid}}\n\\usepackage[greek]{{babel}}\n\\title{{{title}}}\n\\begin{{document}}\n\\frame{{\\titlepage}}\n"
-        for s in slides:
-             latex += f"\\begin{{frame}}{{{s['title']}}}\n{s['content']}\n\\end{{frame}}\n"
-        latex += "\\end{document}"
-        
-        return {
-            "latex": latex,
-            "type": "beamer",
-            "metadata": {"slides": slide_count, "generator": "Mock"}
-        }
+            slides_tex += (
+                f"\n\\begin{{frame}}{{{topic} — Μέρος {i}}}\n"
+                f"  \\begin{{itemize}}\n"
+                f"    \\item Σημείο 1\n"
+                f"    \\pause\n"
+                f"    \\item Σημείο 2\n"
+                f"  \\end{{itemize}}\n"
+                f"\\end{{frame}}\n"
+            )
+
+        return (
+            f"\\documentclass[aspectratio={aspect_ratio}]{{beamer}}\n"
+            f"\\usetheme{{{theme}}}\n"
+            f"\\usepackage[greek, english]{{babel}}\n"
+            f"\\usepackage{{alphabeta}}\n"
+            f"\\usepackage{{amsmath, amssymb}}\n"
+            f"\\setbeamertemplate{{navigation symbols}}{{}}\n"
+            f"\n"
+            f"\\title{{{title}}}\n"
+            f"\\subtitle{{{topic}}}\n"
+            f"\\author{{}}\n"
+            f"\\date{{\\today}}\n"
+            f"\n"
+            f"\\begin{{document}}\n"
+            f"\n"
+            f"\\frame{{\\titlepage}}\n"
+            f"{slides_tex}\n"
+            f"\\end{{document}}"
+        )
+
 
 if __name__ == "__main__":
     creator = BeamerCreator()
-    slides = [{"title": "Slide 1", "content": "\\itemize{\\item Point 1}"}]
-    print(creator.create_presentation(slides))
+    result = creator.create("Τεστ", "Παράγωγος", 5)
+    print(result["latex"])

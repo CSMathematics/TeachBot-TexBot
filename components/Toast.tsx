@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, createContext, useContext } from 'react';
+import React, { useState, useEffect, useCallback, createContext, useContext, useMemo } from 'react';
 import { CheckCircle, AlertTriangle, X, Info } from 'lucide-react';
 import { cn } from '../lib/utils';
 
@@ -40,8 +40,10 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setTimeout(() => removeToast(id), duration);
     }, [removeToast]);
 
+    const contextValue = useMemo(() => ({ toast }), [toast]);
+
     return (
-        <ToastContext.Provider value={{ toast }}>
+        <ToastContext.Provider value={contextValue}>
             {children}
             <div className="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2 pointer-events-none">
                 {toasts.map(t => (

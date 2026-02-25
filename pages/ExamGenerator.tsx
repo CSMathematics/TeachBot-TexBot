@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { generateExam } from '../services/geminiService';
 import { Exam, Agent, AgentStatus, AgentDomain, QuestionTopic, ExerciseType, DifficultyDistribution } from '../types';
 import AgentCard from '../components/AgentCard';
@@ -13,6 +13,8 @@ import { Save, Download, ChevronLeft, RefreshCw, Wand2, Copy, Clock, Wrench, Git
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Input, Select, Label, Card, CardHeader, CardTitle, CardContent, Dialog, DialogContent } from '../components/ui';
 import PdfPreview from '../components/PdfPreview';
+import { SplitEditorPreview } from '../components/doc-studio/SplitEditorPreview';
+import { useLatexCompile } from '../hooks/useLatexCompile';
 import ExerciseTypeSelector from '../components/ExerciseTypeSelector';
 import MermaidChart from '../components/MermaidChart';
 import { apiGenerateFlowchart } from '../services/agentApiService';
@@ -30,6 +32,9 @@ const ExamGenerator: React.FC = () => {
   const initialStyle = searchParams.get('style') || 'scientific';
 
   const [exam, setExam] = useState<Exam | null>(null);
+
+  const { isCompiling, pdfUrl, compileError, autoCompile, setAutoCompile, compile } = useLatexCompile(false);
+  const [latexCode, setLatexCode] = useState("");
 
   // Params — use settings defaults
   const [topic, setTopic] = useState('Ανάλυση: Παράγωγος - Κανόνες Παραγώγισης');
@@ -133,6 +138,13 @@ const ExamGenerator: React.FC = () => {
   // Shared pipeline hook
   const pipeline = useGeneratorPipeline(getActiveAgents, { style: initialStyle });
   const { loading, activeTab, agents, templateConfig, fixerOpen } = pipeline;
+
+  // Update latex code when exam or template changes
+  useEffect(() => {
+    if (exam) {
+      setLatexCode(pipeline.getLatexSource(exam));
+    }
+  }, [exam, templateConfig, pipeline]);
 
   const refreshAgents = () => {
     pipeline.setAgents(getActiveAgents());
@@ -628,7 +640,7 @@ const ExamGenerator: React.FC = () => {
               onClick={() => pipeline.setActiveTab('code')}
               className={cn("text-sm font-medium px-3 py-1 rounded-sm transition-all", activeTab === 'code' ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground")}
             >
-              LaTeX
+              Editor & PDF
             </button>
             <button
               onClick={() => pipeline.setActiveTab('time')}
@@ -697,32 +709,42 @@ const ExamGenerator: React.FC = () => {
           )}
 
           {exam && activeTab === 'code' && (
-            <Card className="w-full max-w-4xl h-fit font-mono text-sm">
-              <CardHeader className="flex flex-row items-center justify-between py-4 border-b">
-                <CardTitle className="text-base">LaTeX Source</CardTitle>
-                <Button variant="outline" className="gap-2" onClick={async () => {
-                  if (await pipeline.handleCopyLatex(exam)) {
-                    toast('Αντιγράφηκε!', 'success');
-                  }
-                }}>
-                  <Copy size={16} />
-                  Αντιγραφή
-                </Button>
-                <Button variant="outline" className="gap-2" onClick={() => pipeline.setFixerOpen(true)}>
-                  <Wrench size={16} /> Fix
-                </Button>
-                <Dialog open={fixerOpen} onOpenChange={pipeline.setFixerOpen}>
-                  <DialogContent className="max-w-4xl">
-                    <LatexFixer code={getLatexSource()} />
-                  </DialogContent>
-                </Dialog>
-              </CardHeader>
-              <CardContent className="p-0 bg-[#282c34]">
-                <pre className="p-6 overflow-x-auto text-[#abb2bf] leading-relaxed">
-                  {getLatexSource()}
-                </pre>
-              </CardContent>
-            </Card>
+            <div className="w-full h-full bg-background border rounded-md overflow-hidden flex flex-col">
+              <div className="flex flex-row items-center justify-between p-2 border-b bg-card">
+                <span className="font-semibold text-sm px-4">LaTeX Editor & PDF Output</span>
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" size="sm" className="gap-2" onClick={async () => {
+                    if (await pipeline.handleCopyLatex(exam)) {
+                      toast('Αντιγράφηκε!', 'success');
+                    }
+                  }}>
+                    <Copy size={16} /> Αντιγραφή
+                  </Button>
+                  <Button variant="outline" size="sm" className="gap-2" onClick={() => pipeline.setFixerOpen(true)}>
+                    <Wrench size={16} /> Fix
+                  </Button>
+                </div>
+              </div>
+              <div className="flex-1 overflow-hidden relative">
+                <SplitEditorPreview
+                  code={latexCode}
+                  onChange={setLatexCode}
+                  title={exam.title}
+                  isCompiling={isCompiling}
+                  onCompile={() => compile([{ name: 'main.tex', content: latexCode }])}
+                  autoCompile={autoCompile}
+                  setAutoCompile={setAutoCompile}
+                  compileError={compileError}
+                  pdfUrl={pdfUrl}
+                  onDownload={handleDownloadSource}
+                />
+              </div>
+              <Dialog open={fixerOpen} onOpenChange={pipeline.setFixerOpen}>
+                <DialogContent className="max-w-4xl">
+                  <LatexFixer code={latexCode} />
+                </DialogContent>
+              </Dialog>
+            </div>
           )}
 
           {exam && activeTab === 'preview' && (

@@ -2,14 +2,13 @@ import React, { useState } from 'react';
 import { Button, Input, Label } from '../components/ui';
 import { Presentation, Wand2, RefreshCw } from 'lucide-react';
 import { apiCreatePresentation } from '../services/agentApiService';
-import { DocumentEditor } from '../components/DocumentEditor';
-import { StudioWorkspace } from '../components/doc-studio/StudioWorkspace';
+import { DocStudioContainer } from '../components/doc-studio/DocStudioContainer';
 
 const PresentationCreator: React.FC = () => {
     const [loading, setLoading] = useState(false);
     const [topic, setTopic] = useState('');
     const [slideCount, setSlideCount] = useState(10);
-    const [generatedCode, setGeneratedCode] = useState('');
+    const [generatedCode, setGeneratedCode] = useState<string | null>(null);
 
     const handleGenerate = async () => {
         if (!topic) return;
@@ -63,19 +62,13 @@ const PresentationCreator: React.FC = () => {
     );
 
     return (
-        <StudioWorkspace
+        <DocStudioContainer
             title="Presentation Maker"
             icon={Presentation}
             iconColor="text-blue-500"
             iconBgColor="bg-blue-500/10"
             configPanel={configPanel}
-            previewPanel={
-                <DocumentEditor
-                    initialCode={generatedCode || "% Generated Slides will appear here..."}
-                    title={topic || "New Presentation"}
-                    isGenerating={loading}
-                />
-            }
+            injectedCode={generatedCode}
         />
     );
 };

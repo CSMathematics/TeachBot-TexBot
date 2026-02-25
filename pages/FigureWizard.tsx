@@ -2,13 +2,12 @@ import React, { useState } from 'react';
 import { Button, Input, Label } from '../components/ui';
 import { Image, Wand2, RefreshCw } from 'lucide-react';
 import { apiGenerateFigure } from '../services/agentApiService';
-import { DocumentEditor } from '../components/DocumentEditor';
-import { StudioWorkspace } from '../components/doc-studio/StudioWorkspace';
+import { DocStudioContainer } from '../components/doc-studio/DocStudioContainer';
 
 const FigureWizard: React.FC = () => {
     const [loading, setLoading] = useState(false);
     const [description, setDescription] = useState('');
-    const [generatedCode, setGeneratedCode] = useState('');
+    const [generatedCode, setGeneratedCode] = useState<string | null>(null);
 
     const handleGenerate = async () => {
         if (!description) return;
@@ -50,19 +49,13 @@ const FigureWizard: React.FC = () => {
     );
 
     return (
-        <StudioWorkspace
+        <DocStudioContainer
             title="Figure Wizard"
             icon={Image}
             iconColor="text-green-500"
             iconBgColor="bg-green-500/10"
             configPanel={configPanel}
-            previewPanel={
-                <DocumentEditor
-                    initialCode={generatedCode || "% Generated TikZ will appear here..."}
-                    title="New Figure"
-                    isGenerating={loading}
-                />
-            }
+            injectedCode={generatedCode}
         />
     );
 };

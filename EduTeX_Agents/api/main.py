@@ -47,6 +47,8 @@ BeamerCreator = safe_import("agents.documents.beamer_creator", "BeamerCreator")
 BibliographyManager = safe_import("agents.documents.bibliography_manager", "BibliographyManager")
 TemplateCurator = safe_import("agents.documents.template_curator", "TemplateCurator")
 FixAgent = safe_import("agents.documents.fix_agent", "FixAgent")
+PgfplotsSpecialist = safe_import("agents.documents.pgfplots_specialist", "PgfplotsSpecialist")
+FixAgent = safe_import("agents.documents.fix_agent", "FixAgent")
 
 # ─── FastAPI App ─────────────────────────────────────────────────────
 
@@ -197,6 +199,11 @@ class DocumentRequest(BaseModel):
 class FigureRequest(BaseModel):
     description: str
 
+# PGFPlots
+class PgfplotsRequest(BaseModel):
+    description: str
+    type: Optional[str] = "2d"
+
 # Table
 class TableRequest(BaseModel):
     data: List[List[str]]
@@ -263,6 +270,7 @@ def list_agents():
         AgentInfo(id="bibliography-manager", name="Bibliography Manager", nameEl="Διαχειριστής Βιβλιογραφίας", domain="DOCUMENTS", description="BibTeX management", endpoint="/api/manage-bibliography", status="online" if BibliographyManager else "offline"),  # type: ignore
         AgentInfo(id="template-curator", name="Template Curator", nameEl="Επιμελητής Προτύπων", domain="DOCUMENTS", description="LaTeX templates", endpoint="/api/manage-templates", status="online" if TemplateCurator else "offline"),  # type: ignore
         AgentInfo(id="fix-agent", name="LaTeX Fix Agent", nameEl="Διορθωτής LaTeX", domain="DOCUMENTS", description="Fix LaTeX errors", endpoint="/api/fix-latex", status="online" if FixAgent else "offline"),  # type: ignore
+        AgentInfo(id="pgfplots-specialist", name="PGFPlots Specialist", nameEl="Ειδικός PGFPlots", domain="DOCUMENTS", description="Advanced 2D/3D data plots", endpoint="/api/generate-pgfplots", status="online" if PgfplotsSpecialist else "offline"),  # type: ignore
     ] # type: ignore
     return agents
 
@@ -468,6 +476,15 @@ async def generate_figure(request: FigureRequest, x_gemini_api_key: Optional[str
     return LaTeXResponse(**result)  # type: ignore
 
 
+@app.post("/api/generate-pgfplots", response_model=LaTeXResponse)
+async def generate_pgfplots(request: PgfplotsRequest, x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key")):
+    """Generate precise PGFPlots figure (2D, 3D, bar, etc.)."""
+    require_agent(PgfplotsSpecialist, "PgfplotsSpecialist")  # type: ignore
+    specialist = PgfplotsSpecialist(api_key=x_gemini_api_key)
+    result = specialist.generate_plot(request.description, plot_type=request.type or "2d")
+    return LaTeXResponse(**result)  # type: ignore
+
+
 @app.post("/api/format-table", response_model=LaTeXResponse)
 async def format_table(request: TableRequest, x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key")):
     """Format a LaTeX table."""
@@ -518,8 +535,13 @@ async def manage_bibliography(request: BibliographyRequest, x_gemini_api_key: Op
 
 from fastapi.responses import Response
 
+class FileItem(BaseModel):
+    name: str
+    content: str
+
 class CompileRequest(BaseModel):
-    latexCode: str
+    latexCode: Optional[str] = None
+    files: Optional[List[FileItem]] = None
 
 try:
     from api.compile import compile_latex_to_pdf
@@ -537,7 +559,10 @@ async def compile_pdf(request: CompileRequest):
         raise HTTPException(status_code=500, detail="Compilation module not found")
         
     try:
-        pdf_bytes = compile_latex_to_pdf(request.latexCode)
+        # Convert FileItem objects to plain dicts to pass to the compile function safely
+        files_list = [f.model_dump() for f in request.files] if request.files else None
+        
+        pdf_bytes = compile_latex_to_pdf(latex_code=request.latexCode, files=files_list)
         return Response(content=pdf_bytes, media_type="application/pdf")
     except RuntimeError as e:
         error_msg = str(e)

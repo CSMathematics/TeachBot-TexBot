@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { ChevronLeft, Wand2, RefreshCw, Save, Download, Copy, Clock, BookOpen, Lightbulb, AlertTriangle, Stethoscope, Wrench, CheckSquare, GitBranch } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Input, Select, Label, Card, CardHeader, CardTitle, CardContent } from '../components/ui';
@@ -13,6 +13,8 @@ import SectionExerciseList, { resolveSyllabusNodes, syncSectionExerciseCounts } 
 import ExerciseTypeSelector from '../components/ExerciseTypeSelector';
 import DifficultyDistributionSelector from '../components/DifficultyDistributionSelector';
 import { apiGenerateExercises, apiGenerateFlowchart } from '../services/agentApiService';
+import { SplitEditorPreview } from '../components/doc-studio/SplitEditorPreview';
+import { useLatexCompile } from '../hooks/useLatexCompile';
 import { useSettings } from '../contexts/SettingsContext';
 import { cn } from '../lib/utils';
 import TemplateConfigurator from '../components/TemplateConfigurator';
@@ -30,6 +32,9 @@ const WorksheetGenerator: React.FC = () => {
     const initialStyle = searchParams.get('style') || 'scientific';
 
     const [result, setResult] = useState<{ exercises: any[]; count: number } | null>(null);
+
+    const { isCompiling, pdfUrl, compileError, autoCompile, setAutoCompile, compile } = useLatexCompile(false);
+    const [latexCode, setLatexCode] = useState("");
 
     // Params - read defaults from settings
     const [mode, setMode] = useState<'practice' | 'remedial'>('practice');
@@ -217,28 +222,37 @@ const WorksheetGenerator: React.FC = () => {
     };
 
     // Build mock Exam for PdfPreview
-    const mockExam: Exam | null = result ? {
-        id: `ws-${Date.now()}`,
-        title: mode === 'remedial' ? `Ενισχυτική Διδασκαλία: ${useManualTopic ? manualTopic : topic}` : `Φυλλάδιο: ${useManualTopic ? manualTopic : topic}`,
-        subject: useManualTopic ? manualTopic : topic,
-        gradeLevel: grade,
-        difficulty: difficulty < 25 ? 1 : difficulty < 50 ? 2 : difficulty < 75 ? 3 : 4,
-        durationMinutes: duration,
-        createdAt: new Date().toISOString(),
-        questions: result.exercises.map((ex, i) => ({
-            id: `q${i + 1}`,
-            syllabusId: ex.topicId || selectedNodeIds[0] || 'mock',
-            parentId: null,
-            nodeType: 'PARAGRAPH',
-            orderIndex: i,
-            type: 'exercise',
-            content: ex.latex || `Άσκηση ${i + 1}`,
-            difficulty: ex.metadata?.difficulty || 'Medium',
-            points: 10,
-            solution: ex.solution || `Λύση άσκησης ${i + 1}: x = ...`,
-            tags: ex.metadata?.tags || [],
-        })),
-    } : null;
+    const mockExam: Exam | null = useMemo(() => {
+        return result ? {
+            id: `ws-${Date.now()}`,
+            title: mode === 'remedial' ? `Ενισχυτική Διδασκαλία: ${useManualTopic ? manualTopic : topic}` : `Φυλλάδιο: ${useManualTopic ? manualTopic : topic}`,
+            subject: useManualTopic ? manualTopic : topic,
+            gradeLevel: grade,
+            difficulty: difficulty < 25 ? 1 : difficulty < 50 ? 2 : difficulty < 75 ? 3 : 4,
+            durationMinutes: duration,
+            createdAt: new Date().toISOString(),
+            questions: result.exercises.map((ex, i) => ({
+                id: `q${i + 1}`,
+                syllabusId: ex.topicId || selectedNodeIds[0] || 'mock',
+                parentId: null,
+                nodeType: 'PARAGRAPH',
+                orderIndex: i,
+                type: 'exercise',
+                content: ex.latex || `Άσκηση ${i + 1}`,
+                difficulty: ex.metadata?.difficulty || 'Medium',
+                points: 10,
+                solution: ex.solution || `Λύση άσκησης ${i + 1}: x = ...`,
+                tags: ex.metadata?.tags || [],
+            })),
+        } : null;
+    }, [result, mode, useManualTopic, manualTopic, topic, grade, difficulty, duration, selectedNodeIds]);
+
+    // Update latex code when mockExam or template changes
+    useEffect(() => {
+        if (mockExam) {
+            setLatexCode(pipeline.getLatexSource(mockExam));
+        }
+    }, [mockExam, templateConfig, pipeline]);
 
 
 
@@ -619,7 +633,7 @@ const WorksheetGenerator: React.FC = () => {
                             onClick={() => pipeline.setActiveTab('code')}
                             className={cn("text-sm font-medium px-3 py-1 rounded-sm transition-all", activeTab === 'code' ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground")}
                         >
-                            LaTeX
+                            Editor & PDF
                         </button>
                         <button
                             onClick={() => pipeline.setActiveTab('time')}
@@ -705,34 +719,42 @@ const WorksheetGenerator: React.FC = () => {
                     )}
 
                     {result && activeTab === 'code' && (
-                        <Card className="w-full max-w-4xl h-fit font-mono text-sm">
-                            <CardHeader className="flex flex-row items-center justify-between py-4 border-b">
-                                <CardTitle className="text-base">LaTeX Source</CardTitle>
+                        <div className="w-full h-full bg-background border rounded-md overflow-hidden flex flex-col">
+                            <div className="flex flex-row items-center justify-between p-2 border-b bg-card">
+                                <span className="font-semibold text-sm px-4">LaTeX Editor & PDF Output</span>
                                 <div className="flex items-center gap-2">
-                                    <Button variant="outline" className="gap-2" onClick={async () => {
-                                        if (await pipeline.handleCopyLatex(mockExam)) {
+                                    <Button variant="outline" size="sm" className="gap-2" onClick={async () => {
+                                        if (await pipeline.handleCopyLatex(mockExam!)) {
                                             toast('Αντιγράφηκε!', 'success');
                                         }
                                     }}>
-                                        <Copy size={16} />
-                                        Αντιγραφή
+                                        <Copy size={16} /> Αντιγραφή
                                     </Button>
-                                    <Button variant="outline" className="gap-2" onClick={() => pipeline.setFixerOpen(true)}>
+                                    <Button variant="outline" size="sm" className="gap-2" onClick={() => pipeline.setFixerOpen(true)}>
                                         <Wrench size={16} /> Fix
                                     </Button>
                                 </div>
-                                <Dialog open={fixerOpen} onOpenChange={pipeline.setFixerOpen}>
-                                    <DialogContent className="max-w-4xl">
-                                        <LatexFixer code={getLatexSource()} />
-                                    </DialogContent>
-                                </Dialog>
-                            </CardHeader>
-                            <CardContent className="p-0 bg-[#282c34]">
-                                <pre className="p-6 overflow-x-auto text-[#abb2bf] leading-relaxed">
-                                    {getLatexSource()}
-                                </pre>
-                            </CardContent>
-                        </Card>
+                            </div>
+                            <div className="flex-1 overflow-hidden relative">
+                                <SplitEditorPreview
+                                    code={latexCode}
+                                    onChange={setLatexCode}
+                                    title={mockExam?.title}
+                                    isCompiling={isCompiling}
+                                    onCompile={() => compile([{ name: 'main.tex', content: latexCode }])}
+                                    autoCompile={autoCompile}
+                                    setAutoCompile={setAutoCompile}
+                                    compileError={compileError}
+                                    pdfUrl={pdfUrl}
+                                    onDownload={handleDownloadSource}
+                                />
+                            </div>
+                            <Dialog open={fixerOpen} onOpenChange={pipeline.setFixerOpen}>
+                                <DialogContent className="max-w-4xl">
+                                    <LatexFixer code={latexCode} />
+                                </DialogContent>
+                            </Dialog>
+                        </div>
                     )}
 
                     {mockExam && activeTab === 'time' && (
