@@ -126,7 +126,7 @@ describe('syllabusService', () => {
             const res = await syllabusService.createSyllabus('Math 101', 'PERSONAL', 'user-1', 'Grade 10');
 
             expect(res).toEqual({ id: 'new' });
-            expect(fetchMock).toHaveBeenCalledWith('http://localhost:3001/api/syllabus', expect.objectContaining({
+            expect(fetchMock).toHaveBeenCalledWith('http://localhost:3005/api/syllabus', expect.objectContaining({
                 method: 'POST',
                 body: JSON.stringify({ name: 'Math 101', type: 'PERSONAL', ownerId: 'user-1', gradeLevel: 'Grade 10' })
             }));

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" fill="none">
+  <defs>
+    <linearGradient id="accent" x1="250" y1="20" x2="435" y2="110" gradientUnits="userSpaceOnUse"><stop stop-color="#1285cc"/><stop offset="1" stop-color="#1285cc" stop-opacity="0"/></linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="#eef2f5"/>
+  <rect x="207" y="17" width="226" height="326" rx="4" fill="#fff" stroke="#d9e0e8"/>
+  <path d="M208 21a4 4 0 0 1 4-4h218a4 4 0 0 1 4 4v90H208V21Z" fill="#f5f9fc"/>
+  <path d="M208 107h225V23L365 54 319 22l-45 41-66-31v75Z" fill="url(#accent)" opacity=".2"/>
+  <path d="M219 26v72m10-72v72m10-72v72m10-72v72m10-72v72m10-72v72m10-72v72m10-72v72m10-72v72m10-72v72m10-72v72m10-72v72m10-72v72m10-72v72m10-72v72m10-72v72m10-72v72m10-72v72m10-72v72m10-72v72" stroke="#1285cc" stroke-opacity=".18" stroke-width=".7"/>
+  <path d="M208 31h225M208 41h225M208 51h225M208 61h225M208 71h225M208 81h225M208 91h225M208 101h225" stroke="#1285cc" stroke-opacity=".18" stroke-width=".7"/>
+  <path d="M208 108 261 64l33 19 42-48 46 31 51-21" stroke="#1285cc" stroke-opacity=".42" stroke-width="1"/>
+  <rect x="382" y="27" width="8" height="8" fill="#1285cc" opacity=".7"/><rect x="404" y="38" width="6" height="6" fill="#1285cc" opacity=".45"/><rect x="391" y="73" width="10" height="10" fill="#1285cc" opacity=".35"/>
+  <text x="226" y="132" fill="#172033" font-family="Arial,sans-serif" font-size="12" font-weight="700">Διαγώνισμα Άλγεβρας</text>
+  <text x="226" y="147" fill="#64748b" font-family="Arial,sans-serif" font-size="8">Β΄ Λυκείου • Συστήματα εξισώσεων</text>
+  <path d="M226 155h88" stroke="#9aa6b2"/>
+  <text x="226" y="169" fill="#475569" font-family="Arial,sans-serif" font-size="8" font-weight="600">Διαγώνισμα</text>
+  <text x="226" y="182" fill="#64748b" font-family="Arial,sans-serif" font-size="7">15 Ιουνίου 2026</text>
+  <path d="M226 193h190" stroke="#d9e0e8"/>
+  <text x="226" y="207" fill="#1285cc" font-family="Arial,sans-serif" font-size="7" font-weight="700">ΘΕΜΑ Α</text>
+  <text x="226" y="220" fill="#475569" font-family="Georgia,serif" font-size="8">Να λύσετε την εξίσωση:</text>
+  <text x="226" y="234" fill="#172033" font-family="Georgia,serif" font-size="11" font-style="italic">x² − 5x + 6 = 0</text>
+  <path d="M226 246h190M226 253h180M226 260h188" stroke="#ccd5df" stroke-width="2" stroke-linecap="round"/>
+  <text x="226" y="279" fill="#1285cc" font-family="Arial,sans-serif" font-size="7" font-weight="700">ΘΕΜΑ Β</text>
+  <path d="M226 288h190M226 295h174M226 302h188M226 309h155" stroke="#ccd5df" stroke-width="2" stroke-linecap="round"/>
+  <path d="M207 326h226v13H207z" fill="#1285cc"/>
+  <path d="M207 326h226" stroke="#0d69a3"/>
+  <text x="320" y="336" fill="#fff" font-family="Arial,sans-serif" font-size="6" text-anchor="middle">1</text>
+</svg>

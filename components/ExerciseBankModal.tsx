@@ -20,11 +20,11 @@ export function ExerciseBankModal({ open, onOpenChange, onSelect }: ExerciseBank
             <DialogContent className="max-w-6xl w-full h-[85vh] flex flex-col p-0 gap-0 overflow-hidden bg-background">
                 <DialogHeader className="px-6 py-4 border-b border-border bg-card flex-none shrink-0">
                     <DialogTitle className="text-xl flex items-center gap-2 text-foreground">
-                        <BookOpen className="w-5 h-5 text-primary" />
+                        <BookOpen className="w-4 h-4 text-primary" />
                         Τράπεζα Ασκήσεων
                     </DialogTitle>
                     <DialogDescription className="text-muted-foreground">
-                        Αναζητήστε και επιλέξτε ασκήσεις από τη συλλογή σας ή το δημόσιο repository.
+                        Αναζητήστε και επιλέξτε ασκήσεις από τη συλλογή σας ή από το κοινό αποθετήριο.
                     </DialogDescription>
                 </DialogHeader>
 

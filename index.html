@@ -15,9 +15,15 @@
 
 
 
-  <!-- KaTeX for rendering math -->
+  <!-- KaTeX for rendering math (CSS loaded non-render-blocking: math is rendered by
+       deferred JS anyway, so the ~230KB stylesheet must not delay first paint) -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"
-    integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+    integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous"
+    media="print" onload="this.media='all'">
+  <noscript>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"
+      integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+  </noscript>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"
     integrity="sha384-XjKyOOlGwcjNTAIQHIpgOno0Hl1YQqzUOEleOLALmuqehneUG+vnGctmUb0ZY0l8"
     crossorigin="anonymous"></script>
@@ -28,68 +34,160 @@
   <style>
     /* ─── Light Theme (default) ─── */
     :root {
-      --background: 0 0% 100%;
-      --foreground: 222 47% 11%;
+      --background: 0 0% 98%;
+      --foreground: 0 0% 9%;
       --card: 0 0% 100%;
-      --card-foreground: 222 47% 11%;
+      --card-foreground: 0 0% 9%;
       --popover: 0 0% 100%;
-      --popover-foreground: 222 47% 11%;
-      --primary: 217 91% 60%;
-      --primary-foreground: 210 40% 98%;
-      --secondary: 210 40% 96%;
-      --secondary-foreground: 222 47% 11%;
-      --muted: 210 40% 96%;
-      --muted-foreground: 215 16% 47%;
-      --accent: 210 40% 96%;
-      --accent-foreground: 222 47% 11%;
-      --destructive: 0 84% 60%;
-      --destructive-foreground: 210 40% 98%;
-      --border: 214 32% 91%;
-      --input: 214 32% 91%;
-      --ring: 217 91% 60%;
+      --popover-foreground: 0 0% 9%;
+      --primary: 221 83% 53%;
+      --primary-foreground: 0 0% 100%;
+      --secondary: 240 5% 96%;
+      --secondary-foreground: 0 0% 9%;
+      --muted: 240 5% 96%;
+      --muted-foreground: 0 0% 32%;
+      --accent: 240 5% 96%;
+      --accent-foreground: 0 0% 9%;
+      --destructive: 0 72% 51%;
+      --destructive-foreground: 0 0% 100%;
+      --border: 0 0% 92%;
+      --input: 0 0% 91%;
+      --ring: 221 83% 53%;
       --radius: 0.5rem;
     }
 
-    /* ─── Dark Theme (Dashdark X Inspired) ─── */
-    .dark {
-      --background: 220 56% 7%;
-      /* #080d1c - Deep Navy */
-      --foreground: 210 40% 98%;
-      /* #f8fafc */
+    /* ─── Dark Theme Variants (Material Design) ─── */
 
-      --card: 220 30% 12%;
-      /* #151a24 - Card Navy */
-      --card-foreground: 210 40% 98%;
+    /* 1. Dark Standard — graphite ramp, one ink-blue accent */
+    .dark-standard {
+      --background: 240 3% 8%;
+      /* #141415 */
+      --foreground: 0 0% 93%;
+      /* #ededed */
 
-      --popover: 220 30% 12%;
-      --popover-foreground: 210 40% 98%;
+      --card: 240 4% 10%;
+      /* #19191b */
+      --card-foreground: 0 0% 93%;
 
-      --primary: 236 78% 68%;
-      /* #6366f1 - Vibrant Indigo/Purple */
-      --primary-foreground: 210 40% 98%;
+      --popover: 240 4% 10%;
+      --popover-foreground: 0 0% 93%;
 
-      --secondary: 220 25% 18%;
-      /* #232a3b - Secondary Navy */
-      --secondary-foreground: 210 40% 98%;
+      --primary: 217 91% 68%;
+      /* #60a5fa - brand blue, light enough for text on dark */
+      --primary-foreground: 240 3% 8%;
+      /* Dark text on the blue fill: 7.2:1 */
 
-      --muted: 220 25% 18%;
-      --muted-foreground: 215 16% 65%;
-      /* #94a3b8 - Muted Slate */
+      --secondary: 240 3% 14%;
+      /* #232325 raised surface */
+      --secondary-foreground: 0 0% 93%;
 
-      --accent: 236 78% 68%;
-      --accent-foreground: 210 40% 98%;
+      --muted: 240 3% 14%;
+      --muted-foreground: 240 4% 64%;
+      /* #a1a1a6 */
 
-      --destructive: 0 63% 50%;
-      --destructive-foreground: 210 40% 98%;
+      --accent: 240 3% 14%;
+      /* Quiet hover/active surface, not a color fill */
+      --accent-foreground: 0 0% 93%;
 
-      --border: 220 56% 7%;
-      /* Matches background -> Invisible borders */
-      --input: 220 25% 18%;
-      /* Distinct for inputs */
-      --ring: 236 78% 68%;
+      --destructive: 358 76% 59%;
+      /* #e5484d */
+      --destructive-foreground: 240 3% 8%;
+
+      --border: 240 3% 17%;
+      --input: 240 3% 16%;
+      --ring: 217 91% 68%;
 
       --radius: 0.75rem;
-      /* More rounded corners like Dashdark */
+    }
+
+    /* 2. Dark Brand — graphite with a faint blue tint, one ink-blue accent */
+    .dark-brand {
+      --background: 228 6% 8%;
+      --foreground: 220 10% 93%;
+
+      --card: 228 6% 10%;
+      --card-foreground: 220 10% 93%;
+
+      --popover: 228 6% 10%;
+      --popover-foreground: 220 10% 93%;
+
+      --primary: 217 91% 68%;
+      --primary-foreground: 228 6% 8%;
+
+      --secondary: 228 5% 14%;
+      --secondary-foreground: 220 10% 93%;
+
+      --muted: 228 5% 14%;
+      --muted-foreground: 222 6% 64%;
+
+      --accent: 228 5% 14%;
+      --accent-foreground: 220 10% 93%;
+
+      --destructive: 358 76% 59%;
+      --destructive-foreground: 228 6% 8%;
+
+      --border: 228 5% 17%;
+      --input: 228 5% 16%;
+      --ring: 217 91% 68%;
+
+      --radius: 0.75rem;
+    }
+
+    /* 3. Dark Hybrid — graphite surfaces, cool-tinted text, one ink-blue accent */
+    .dark-hybrid {
+      --background: 240 3% 8%;
+      --foreground: 228 12% 90%;
+
+      --card: 240 4% 10%;
+      --card-foreground: 228 12% 90%;
+
+      --popover: 240 4% 10%;
+      --popover-foreground: 228 12% 90%;
+
+      --primary: 217 91% 68%;
+      --primary-foreground: 240 3% 8%;
+
+      --secondary: 240 3% 14%;
+      --secondary-foreground: 228 12% 90%;
+
+      --muted: 240 3% 14%;
+      --muted-foreground: 226 8% 66%;
+
+      --accent: 240 3% 14%;
+      --accent-foreground: 228 12% 90%;
+
+      --destructive: 358 76% 59%;
+      --destructive-foreground: 240 3% 8%;
+
+      --border: 240 3% 17%;
+      --input: 240 3% 16%;
+      --ring: 217 91% 68%;
+
+      --radius: 0.75rem;
+    }
+
+    /* Legacy .dark class falls back to dark-standard for backwards compatibility */
+    .dark:not(.dark-standard):not(.dark-brand):not(.dark-hybrid) {
+      --background: 240 3% 8%;
+      --foreground: 0 0% 93%;
+      --card: 240 4% 10%;
+      --card-foreground: 0 0% 93%;
+      --popover: 240 4% 10%;
+      --popover-foreground: 0 0% 93%;
+      --primary: 217 91% 68%;
+      --primary-foreground: 240 3% 8%;
+      --secondary: 240 3% 14%;
+      --secondary-foreground: 0 0% 93%;
+      --muted: 240 3% 14%;
+      --muted-foreground: 240 4% 64%;
+      --accent: 240 3% 14%;
+      --accent-foreground: 0 0% 93%;
+      --destructive: 358 76% 59%;
+      --destructive-foreground: 240 3% 8%;
+      --border: 240 3% 17%;
+      --input: 240 3% 16%;
+      --ring: 217 91% 68%;
+      --radius: 0.75rem;
     }
 
     body {

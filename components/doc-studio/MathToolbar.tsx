@@ -61,7 +61,7 @@ export const MathToolbar: React.FC<MathToolbarProps> = React.memo(({ editor }) =
         if (item.type === 'menu' && item.items) {
             return (
                 <div key={item.id}>
-                    <div className="px-2 py-1 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mt-1">
+                    <div className="px-2 py-1 text-[10px] font-medium text-muted-foreground mt-1">
                         {item.text}
                     </div>
                     {item.items.map(child => renderMathItem(child))}
@@ -90,21 +90,23 @@ export const MathToolbar: React.FC<MathToolbarProps> = React.memo(({ editor }) =
             {/* Icon strip */}
             <div className="w-9 bg-card border-r border-border/50 flex flex-col items-center py-1.5 gap-0.5 shrink-0 overflow-y-auto scrollbar-none">
                 {/* Symbol categories with label */}
-                <div className="text-[7px] font-bold text-muted-foreground/60 uppercase tracking-wider mb-0.5">SYM</div>
+                <div className="text-[10px] font-medium text-muted-foreground/60 mb-0.5">ΣΥΜ</div>
                 {(Object.keys(SYMBOLS_DB) as SymbolCategory[]).map(cat => {
                     const Icon = CATEGORY_ICONS[cat];
                     const isActive = activePanel === cat;
                     return (
                         <button
+                            type="button"
                             key={cat}
                             onClick={() => setActivePanel(isActive ? null : cat)}
                             title={CATEGORY_LABELS[cat]}
+                            aria-label={CATEGORY_LABELS[cat]}
                             className={`w-7 h-7 flex items-center justify-center rounded transition-colors ${isActive
                                 ? 'bg-primary/15 text-primary'
                                 : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                                 }`}
                         >
-                            <Icon className="w-3.5 h-3.5" />
+                            <Icon className="w-4 h-4" aria-hidden="true" />
                         </button>
                     );
                 })}
@@ -112,22 +114,24 @@ export const MathToolbar: React.FC<MathToolbarProps> = React.memo(({ editor }) =
                 <div className="w-5 h-px bg-border/50 my-1" />
 
                 {/* Math categories with proper icons */}
-                <div className="text-[7px] font-bold text-muted-foreground/60 uppercase tracking-wider mb-0.5">CMD</div>
+                <div className="text-[10px] font-medium text-muted-foreground/60 mb-0.5">ΕΝΤ</div>
                 {mathCategories.map(cat => {
                     if (cat.type !== 'menu') return null;
                     const isActive = activePanel === `math:${cat.id}`;
                     const Icon = MATH_MENU_ICONS[cat.id] || Sigma;
                     return (
                         <button
+                            type="button"
                             key={cat.id}
                             onClick={() => setActivePanel(isActive ? null : `math:${cat.id}`)}
                             title={cat.text}
+                            aria-label={cat.text}
                             className={`w-7 h-7 flex items-center justify-center rounded transition-colors ${isActive
                                 ? 'bg-primary/15 text-primary'
                                 : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                                 }`}
                         >
-                            <Icon className="w-3.5 h-3.5" />
+                            <Icon className="w-4 h-4" aria-hidden="true" />
                         </button>
                     );
                 })}
@@ -137,17 +141,19 @@ export const MathToolbar: React.FC<MathToolbarProps> = React.memo(({ editor }) =
             {activePanel && (
                 <div className="w-44 bg-card/90 border-r border-border/50 flex flex-col overflow-hidden shrink-0">
                     <div className="flex items-center justify-between px-2 py-1.5 border-b border-border/30 shrink-0">
-                        <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider truncate">
+                        <span className="text-[10px] font-medium text-muted-foreground truncate">
                             {isSymbolCategory
                                 ? CATEGORY_LABELS[activePanel as SymbolCategory]
                                 : mathCategories.find(c => `math:${c.id}` === activePanel)?.text || ''
                             }
                         </span>
                         <button
+                            type="button"
                             onClick={() => setActivePanel(null)}
+                            aria-label="Κλείσιμο πίνακα"
                             className="p-0.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors shrink-0"
                         >
-                            <X className="w-3 h-3" />
+                            <X className="w-4 h-4" aria-hidden="true" />
                         </button>
                     </div>
 

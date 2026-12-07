@@ -58,7 +58,11 @@ class ExerciseGenerator:
             from core.skill_loader import load_skill # type: ignore
             
             api_key = kwargs.get("api_key")
-            llm = LLMService(api_key=api_key)
+            llm = LLMService(
+                provider=kwargs.get("provider"),
+                api_key=api_key,
+                model=kwargs.get("model"),
+            )
             workflow_spec = load_workflow("worksheet")
             latex_skill = load_skill("latex_core")
         except ImportError:
@@ -102,7 +106,11 @@ class ExerciseGenerator:
         user_prompt = f"Generate a unique {difficulty} exercise for {topic}."
 
         try:
-            return llm.generate_json(user_prompt, system_instruction=system_prompt)
+            return llm.generate_json(
+                user_prompt,
+                system_instruction=system_prompt,
+                model=kwargs.get("model"),
+            )
         except Exception as e:
             print(f"LLM Error in ExerciseGenerator: {e}")
             raise e # User requested no mock fallback

@@ -9,102 +9,34 @@ import { ToastProvider } from '../components/Toast';
 // Mock scrollIntoView as it's not implemented in JSDOM
 window.HTMLElement.prototype.scrollIntoView = vi.fn();
 
-// Mock Lucide icons comprehensively
-vi.mock('lucide-react', () => ({
-    Activity: () => <div data-testid="icon-activity" />,
-    AlertCircle: () => <div data-testid="icon-alert-circle" />,
-    AlertTriangle: () => <div data-testid="icon-alert-triangle" />,
-    ArrowLeftRight: () => <div data-testid="icon-arrow-left-right" />,
-    ArrowRight: () => <div data-testid="icon-arrow-right" />,
-    ArrowUpRight: () => <div data-testid="icon-arrow-up-right" />,
-    BookMarked: () => <div data-testid="icon-book-marked" />,
-    BookOpen: () => <div data-testid="icon-book-open" />,
-    Bot: () => <div data-testid="icon-bot" />,
-    Brain: () => <div data-testid="icon-brain" />,
-    Calculator: () => <div data-testid="icon-calculator" />,
-    Calendar: () => <div data-testid="icon-calendar" />,
-    Check: () => <div data-testid="icon-check" />,
-    CheckCircle: () => <div data-testid="icon-check-circle" />,
-    CheckSquare: () => <div data-testid="icon-check-square" />,
-    ChevronDown: () => <div data-testid="icon-chevron-down" />,
-    ChevronLeft: () => <div data-testid="icon-chevron-left" />,
-    ChevronRight: () => <div data-testid="icon-chevron-right" />,
-    ClipboardCheck: () => <div data-testid="icon-clipboard-check" />,
-    Clock: () => <div data-testid="icon-clock" />,
-    Code: () => <div data-testid="icon-code" />,
-    Copy: () => <div data-testid="icon-copy" />,
-    Download: () => <div data-testid="icon-download" />,
-    Edit2: () => <div data-testid="icon-edit-2" />,
-    Edit3: () => <div data-testid="icon-edit-3" />,
-    ExternalLink: () => <div data-testid="icon-external-link" />,
-    Eye: () => <div data-testid="icon-eye" />,
-    EyeOff: () => <div data-testid="icon-eye-off" />,
-    FileCheck: () => <div data-testid="icon-file-check" />,
-    FileJson: () => <div data-testid="icon-file-json" />,
-    FileText: () => <div data-testid="icon-file-text" />,
-    Gauge: () => <div data-testid="icon-gauge" />,
-    GitBranch: () => <div data-testid="icon-git-branch" />,
-    Globe: () => <div data-testid="icon-globe" />,
-    GraduationCap: () => <div data-testid="icon-graduation-cap" />,
-    Grid3x3: () => <div data-testid="icon-grid-3x3" />,
-    GripVertical: () => <div data-testid="icon-grip-vertical" />,
-    Image: () => <div data-testid="icon-image" />,
-    Info: () => <div data-testid="icon-info" />,
-    Key: () => <div data-testid="icon-key" />,
-    Layers: () => <div data-testid="icon-layers" />,
-    Layout: () => <div data-testid="icon-layout" />,
-    LayoutDashboard: () => <div data-testid="icon-layout-dashboard" />,
-    LayoutTemplate: () => <div data-testid="icon-layout-template" />,
-    Lightbulb: () => <div data-testid="icon-lightbulb" />,
-    List: () => <div data-testid="icon-list" />,
-    ListChecks: () => <div data-testid="icon-list-checks" />,
-    ListOrdered: () => <div data-testid="icon-list-ordered" />,
-    Loader2: () => <div data-testid="icon-loader-2" />,
-    Minus: () => <div data-testid="icon-minus" />,
-    MoreVertical: () => <div data-testid="icon-more-vertical" />,
-    Network: () => <div data-testid="icon-network" />,
-    Palette: () => <div data-testid="icon-palette" />,
-    Plus: () => <div data-testid="icon-plus" />,
-    Presentation: () => <div data-testid="icon-presentation" />,
-    Printer: () => <div data-testid="icon-printer" />,
-    RefreshCw: () => <div data-testid="icon-refresh-cw" />,
-    RotateCcw: () => <div data-testid="icon-rotate-ccw" />,
-    Save: () => <div data-testid="icon-save" />,
-    Search: () => <div data-testid="icon-search" />,
-    Server: () => <div data-testid="icon-server" />,
-    Settings: () => <div data-testid="icon-settings" />,
-    Shapes: () => <div data-testid="icon-shapes" />,
-    Shield: () => <div data-testid="icon-shield" />,
-    Shuffle: () => <div data-testid="icon-shuffle" />,
-    Sigma: () => <div data-testid="icon-sigma" />,
-    Sparkles: () => <div data-testid="icon-sparkles" />,
-    Split: () => <div data-testid="icon-split" />,
-    Stethoscope: () => <div data-testid="icon-stethoscope" />,
-    Table: () => <div data-testid="icon-table" />,
-    TableIcon: () => <div data-testid="icon-table" />,
-    Tag: () => <div data-testid="icon-tag" />,
-    Timer: () => <div data-testid="icon-timer" />,
-    Trash2: () => <div data-testid="icon-trash-2" />,
-    TrendingUp: () => <div data-testid="icon-trending-up" />,
-    Type: () => <div data-testid="icon-type" />,
-    Upload: () => <div data-testid="icon-upload" />,
-    User: () => <div data-testid="icon-user" />,
-    Users: () => <div data-testid="icon-users" />,
-    Wand2: () => <div data-testid="icon-wand-2" />,
-    Wrench: () => <div data-testid="icon-wrench" />,
-    X: () => <div data-testid="icon-x" />,
-    Zap: () => <div data-testid="icon-zap" />,
-    ZoomIn: () => <div data-testid="icon-zoom-in" />,
-    ZoomOut: () => <div data-testid="icon-zoom-out" />
+// Auto-stub any Lucide icon so newly added icons never break this suite.
+// Special keys are excluded so the mock isn't mistaken for a thenable/ESM namespace.
+vi.mock('lucide-react', () => {
+    const cache = new Map<string, any>();
+    return new Proxy({}, {
+        get(_target, prop) {
+            if (typeof prop !== 'string' || prop === 'then' || prop === '__esModule' || prop === 'default') {
+                return undefined;
+            }
+            if (!cache.has(prop)) {
+                const Icon = () => <div data-testid={`icon-${prop}`} />;
+                Icon.displayName = prop;
+                cache.set(prop, Icon);
+            }
+            return cache.get(prop);
+        },
+        has: () => true,
+    });
+});
+
+vi.mock('react-resizable-panels', () => ({
+    Group: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    Panel: ({ children, className }: { children: React.ReactNode; className?: string }) => <div className={className}>{children}</div>,
+    Separator: () => <div />,
 }));
 
-// Mock services
-vi.mock('../services/syllabusService', () => ({
-    fetchAllSyllabuses: vi.fn(() => Promise.resolve([{ id: 's1', name: 'Math A', gradeLevel: 'A Lykeiou' }])),
-    fetchSyllabusTree: vi.fn(() => Promise.resolve([
-        { Id: 'f1', Name: 'Algebra', chapters: [{ Id: 'c1', Name: 'Functions', sections: [{ Id: 'sec1', Name: 'Rules' }] }] }
-    ])),
-}));
+// Syllabuses live in localStorage (the backend API was removed) — seed them
+import { saveSyllabus, saveSyllabusTree } from '../services/syllabusStorage';
 
 vi.mock('../services/geminiService', () => ({
     generateExam: vi.fn(() => Promise.resolve({
@@ -120,6 +52,7 @@ vi.mock('../services/geminiService', () => ({
 }));
 
 vi.mock('../services/templateService', () => ({
+    DEFAULT_TEMPLATE_CONFIG: { style: 'scientific', mainColor: '#1285cc', solutionsMode: 'none' },
     PRESET_COLORS: [{ name: 'Blue', hex: '#1285cc' }],
     TEMPLATE_STYLES: [{ id: 'scientific', name: 'Scientific', description: 'desc', previewColor: '#000' }]
 }));
@@ -144,6 +77,11 @@ const AllProviders = ({ children }: { children: React.ReactNode }) => (
 describe('Exam Generation Flow Integration', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        localStorage.clear();
+        saveSyllabus({ id: 's1', name: 'Math A', gradeLevel: 'A Lykeiou', type: 'PERSONAL', description: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), ownerId: null, orgId: null });
+        saveSyllabusTree('s1', [
+            { Id: 'f1', Name: 'Algebra', chapters: [{ Id: 'c1', Name: 'Functions', sections: [{ Id: 'sec1', Name: 'Rules' }] }] }
+        ]);
     });
 
     it('completes the full generation flow from choice to preview', async () => {
@@ -186,12 +124,11 @@ describe('Exam Generation Flow Integration', () => {
             expect(screen.getByText('What is 1+1?')).toBeInTheDocument();
         }, { timeout: 10000 });
 
-        // 6. Navigate to LaTeX tab
-        const latexTab = screen.getByRole('button', { name: 'LaTeX' });
-        fireEvent.click(latexTab);
+        // 6. Navigate to the editor/PDF tab
+        fireEvent.click(screen.getByRole('button', { name: /Επεξεργαστής & PDF/i }));
 
         await waitFor(() => {
-            expect(screen.getByText('LaTeX Source')).toBeInTheDocument();
+            expect(screen.getByText('Κώδικας LaTeX')).toBeInTheDocument();
         });
     });
 });

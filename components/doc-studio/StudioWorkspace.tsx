@@ -2,11 +2,13 @@ import React, { ReactNode, useState } from 'react';
 import { cn } from '../../lib/utils';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import { StudioSidebar } from './StudioSidebar';
-import { ChevronDown, ChevronRight, Compass, FolderTree, Settings2 } from 'lucide-react';
+import { Compass, FolderTree } from 'lucide-react';
 
 interface StudioWorkspaceProps {
     /** The content for the left configuration panel */
     configPanel?: ReactNode;
+    /** Pinned footer for the left panel (e.g. primary Generate action) */
+    configFooter?: ReactNode;
     /** The content for the file explorer panel */
     fileExplorer?: ReactNode;
     /** The content for the middle editor panel */
@@ -28,6 +30,7 @@ type TabId = 'tools' | 'files';
 
 export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     configPanel,
+    configFooter,
     fileExplorer,
     previewPanel,
     rightPanel,
@@ -41,16 +44,16 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     const [activeTab, setActiveTab] = useState<TabId>('tools');
 
     return (
-        <div className="flex flex-col h-full overflow-hidden bg-background/50 backdrop-blur-sm">
+        <div className="flex flex-col h-full overflow-hidden bg-background">
             {/* Workspace Header */}
-            <div className="h-14 border-b flex items-center justify-between px-6 bg-background/95 sticky top-0 z-10">
+            <div className="h-14 border-b border-border flex items-center justify-between px-6 bg-card sticky top-0 z-10">
                 <div className="flex items-center gap-3">
                     {Icon && (
                         <div className={cn("p-1.5 rounded-md", iconBgColor)}>
-                            <Icon className={cn("w-5 h-5", iconColor)} />
+                            <Icon className={cn("w-4 h-4", iconColor)} aria-hidden="true" />
                         </div>
                     )}
-                    <h1 className="font-semibold text-lg tracking-tight">{title}</h1>
+                    <h1 className="font-medium text-lg">{title}</h1>
                 </div>
                 <div className="flex items-center gap-2">
                     {actions}
@@ -58,63 +61,71 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             </div>
 
             {/* Split View Content */}
-            <div className="flex-1 overflow-hidden relative">
-                <Group direction="horizontal">
+            <div className="flex-1 min-h-0 overflow-hidden relative">
+                <Group orientation="horizontal">
                     {/* Left Panel */}
                     <Panel
                         defaultSize={20}
                         minSize={10}
-                        className="bg-card/50 flex flex-col h-full"
+                        className="bg-card/50 flex flex-col h-full min-h-0 overflow-hidden"
                     >
                         {/* Tabs Header */}
                         <div className="flex items-center gap-1 p-1.5 border-b border-border/40 shrink-0 bg-muted/20">
                             <button
+                                type="button"
                                 onClick={() => setActiveTab('tools')}
                                 className={cn(
-                                    "flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 text-xs font-medium rounded-md transition-all",
+                                    "flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 text-xs font-medium rounded-md transition-colors",
                                     activeTab === 'tools' ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
                                 )}
                             >
-                                <Compass className="w-3.5 h-3.5" />
-                                <span>Tools</span>
+                                <Compass className="w-4 h-4" aria-hidden="true" />
+                                <span>Εργαλεία</span>
                             </button>
 
                             {fileExplorer && (
                                 <button
+                                    type="button"
                                     onClick={() => setActiveTab('files')}
                                     className={cn(
-                                        "flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 text-xs font-medium rounded-md transition-all",
+                                        "flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 text-xs font-medium rounded-md transition-colors",
                                         activeTab === 'files' ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
                                     )}
                                 >
-                                    <FolderTree className="w-3.5 h-3.5" />
-                                    <span>Files</span>
+                                    <FolderTree className="w-4 h-4" aria-hidden="true" />
+                                    <span>Αρχεία</span>
                                 </button>
                             )}
                         </div>
 
                         {/* Tab Content */}
-                        <div className="flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-muted-foreground/20 hover:scrollbar-thumb-muted-foreground/40 flex flex-col p-2">
+                        <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin scrollbar-thumb-muted-foreground/20 hover:scrollbar-thumb-muted-foreground/40 flex flex-col p-3">
                             {activeTab === 'tools' && (
-                                <div className="animate-in fade-in slide-in-from-bottom-2 duration-200 flex flex-col gap-6">
-                                    <StudioSidebar />
+                                <div className="flex flex-col gap-5">
                                     {configPanel && (
-                                        <div className="pb-6 border-b border-border/40">
+                                        <div className="pb-4 border-b border-border/50">
                                             {configPanel}
                                         </div>
                                     )}
+                                    <StudioSidebar />
                                 </div>
                             )}
 
                             {activeTab === 'files' && fileExplorer && (
-                                <div className="animate-in fade-in slide-in-from-bottom-2 duration-200">
+                                <div>
                                     {fileExplorer}
                                 </div>
                             )}
                         </div>
+
+                        {configFooter && (
+                            <div className="p-3 border-t border-border bg-card shrink-0">
+                                {configFooter}
+                            </div>
+                        )}
                     </Panel>
 
-                    <Separator className="w-1.5 md:w-2 bg-slate-200 dark:bg-slate-800 hover:bg-orange-500/80 transition-colors cursor-col-resize active:bg-orange-500 z-20" />
+                    <Separator className="w-1.5 md:w-2 bg-border/60 hover:bg-primary/60 transition-colors cursor-col-resize active:bg-primary z-20" />
 
                     {/* Middle Panel: Editor */}
                     <Panel
@@ -127,7 +138,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
 
                     {/* Right Panel: PDF */}
                     {rightPanel && (
-                        <Separator className="w-1.5 md:w-2 bg-slate-200 dark:bg-slate-800 hover:bg-orange-500/80 transition-colors cursor-col-resize active:bg-orange-500 z-20" />
+                        <Separator className="w-1.5 md:w-2 bg-border/60 hover:bg-primary/60 transition-colors cursor-col-resize active:bg-primary z-20" />
                     )}
 
                     {rightPanel && (

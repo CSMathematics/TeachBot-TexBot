@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, type Dispatch, type SetStateAction } from 'react';
 import { Agent, AgentStatus, Exam } from '../types';
 import { generateLatexFromExam } from '../lib/latexGenerator';
 import { TemplateConfig, DEFAULT_TEMPLATE_CONFIG } from '../services/templateService';
@@ -17,7 +17,7 @@ export interface GeneratorState {
 export interface GeneratorActions {
     setLoading: (v: boolean) => void;
     setActiveTab: (tab: GeneratorState['activeTab']) => void;
-    setAgents: React.Dispatch<React.SetStateAction<Agent[]>>;
+    setAgents: Dispatch<SetStateAction<Agent[]>>;
     setTemplateConfig: (config: TemplateConfig) => void;
     setFixerOpen: (v: boolean) => void;
 

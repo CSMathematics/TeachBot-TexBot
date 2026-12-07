@@ -27,12 +27,10 @@
 	\begin{center}
 	{\begin{tikzpicture}
 %	\vspace{-10mm}
-	\draw[pl,maincolor] ($(current page.north)+(-3cm,-0.5cm)$) circle (.8);
-	\node[gray2] at ($(current page.north)+(0,0cm)$) {\titlefont{\footnotesize Ο κόσμος των μαθηματικών}};
-	\node[maincolor] at ($(current page.north)+(0,-.6cm)$) {\titlefont{\huge {\fontsize{18}{28.8}\selectfont \eng{MathWorld.gr}}}};
-	\node at ($(current page.north)+(0cm,-1.2cm)$) {\textcolor{maincolor}{\faGlobeEurope} {\eng{www.mathworld.gr}}};
+	\node[fill=maincolor,text=white,rounded corners=2pt,minimum size=1.6cm] at ($(current page.north)+(-3cm,-0.5cm)$) {\titlefont\Large Σ};
+	\node[gray2] at ($(current page.north)+(0,0cm)$) {\titlefont{\footnotesize Εξετάσεις \& φυλλάδια σε LaTeX}};
+	\node[maincolor] at ($(current page.north)+(0,-.6cm)$) {\titlefont{\huge {\fontsize{18}{28.8}\selectfont \eng{EduTeX}}}};
 	\end{tikzpicture}}\\
-	{\faGlobeEurope} : \eng{mathworld.gr}\,\,|\,\,{\faEnvelope} : \eng{info@mathworld.gr}\,\,|\,\, {\faIcon{mobile-alt}} : 6932327283\\
 	\rule{14.7cm}{.1mm}\\
 	\vspace{2mm}
 	ΑΣΚΗΣΕΙΣ - ΠΡΟΒΛΗΜΑΤΑ\\
@@ -56,13 +54,10 @@
 	\twocolumn[{
 		\begin{tikzpicture}[overlay,remember picture]
 %		\fill[maincolor]($(current page.north west)$)--($(current page.north west)+(2.4cm,0)$)--($(current page.north west)+(2.4cm,-2.4cm)$)--($(current page.north west)+(0cm,-2.4cm)$)--cycle;
-		\draw[pl,maincolor] ($(current page.north west)+(1.8cm,-1.45cm)$) circle (.8);
-		\node[gray2] at ($(0,0)+(-2.4cm,1.2cm)$) {\titlefont{\footnotesize Ο κόσμος των μαθηματικών}};
-		\node[maincolor] at ($(0,0)+(-2.4cm,.6cm)$) {\titlefont{\huge {\fontsize{18}{28.8}\selectfont \eng{MathWorld.gr}}}};
-		\node at ($(0,0)+(-2.4cm,0cm)$) {\textcolor{maincolor}{\faGlobeEurope} {\eng{www.mathworld.gr}}};
+		\node[fill=maincolor,text=white,rounded corners=2pt,minimum size=1.6cm] at ($(current page.north west)+(1.8cm,-1.45cm)$) {\titlefont\Large Σ};
+		\node[gray2] at ($(0,0)+(-2.4cm,1.2cm)$) {\titlefont{\footnotesize Εξετάσεις \& φυλλάδια σε LaTeX}};
+		\node[maincolor] at ($(0,0)+(-2.4cm,.6cm)$) {\titlefont{\huge {\fontsize{18}{28.8}\selectfont \eng{EduTeX}}}};
 		\node[anchor=east] (title) at ($(current page.north east)+(-.8cm,-.8cm)$){\textcolor{gray2}{ \titlefont{\Large ΦΥΛΛΑΔΙΟ ΑΣΚΗΣΕΩΝ}}};
-		\node[below=of title.east,anchor=east,yshift=3mm] (mob) {\textcolor{maincolor}{\faEnvelope} {\eng{info@mathworld.gr}} - \textcolor{maincolor}{\faMobile*\ \faTelegram\ \faViber} 693 232 7283};
-		\node[below=of mob.east,anchor=east,yshift=4mm] (fb) {\textcolor{maincolor}{\faFacebook} {\eng{MathWorld}} - \textcolor{maincolor}{\faInstagram}\ {\eng{math\_worldgr}}};
 		\end{tikzpicture}
 		\vspace{10mm}\mbox{}\\
 		\centering
@@ -84,15 +79,8 @@
 \node[anchor=south, text=white] at (current page.south) {\thepage};
 \fill[maincolor] (current page.south west) rectangle ($(current page.south west)+(0.7,1.2)$);
 \fill[maincolor] (current page.south east) rectangle ($(current page.south east)+(-0.7,1.2)$);
-\node[color=white] at ($(current page.south west)+(0.35,0.85)$) {\faGlobe};
-\node[color=white] at ($(current page.south west)+(0.35,0.35)$) {\faEnvelope[regular]};
-\node[color=white] at ($(current page.south east)+(-0.35,0.85)$) {\faLinkedin};
-\node[color=white] at ($(current page.south east)+(-0.35,0.35)$) {\faFacebook};
-
-\node[anchor=west] at ($(current page.south west)+(0.85,0.85)$) {www.mathworld.ai};
-\node[anchor=west] at ($(current page.south west)+(0.85,0.35)$) {{\eng{emailname@mathworld.ai}}};
-\node[anchor=east] at ($(current page.south east)+(-0.85,0.85)$) {{\eng{MathWorld AI}}};
-\node[anchor=east] at ($(current page.south east)+(-0.85,0.35)$) {facebook profile};
+\node[color=white] at ($(current page.south west)+(0.35,0.6)$) {\titlefont\bfseries Σ};
+\node[anchor=east] at ($(current page.south east)+(-0.85,0.6)$) {\eng{EduTeX}};
 \end{tikzpicture}
 }
 }
@@ -100,7 +88,7 @@
 \renewcommand{\headrulewidth}{1pt}
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[R]{m}
+\fancyhead[R]{}
 
 
 \fancyfoot[CO]{
@@ -110,15 +98,8 @@
 \node[anchor=south, text=white] at (current page.south) {\thepage};
 \fill[maincolor] (current page.south west) rectangle ($(current page.south west)+(0.7,1.2)$);
 \fill[maincolor] (current page.south east) rectangle ($(current page.south east)+(-0.7,1.2)$);
-\node[color=white] at ($(current page.south west)+(0.35,0.85)$) {\faGlobe};
-\node[color=white] at ($(current page.south west)+(0.35,0.35)$) {\faEnvelope[regular]};
-\node[color=white] at ($(current page.south east)+(-0.35,0.85)$) {\faLinkedin};
-\node[color=white] at ($(current page.south east)+(-0.35,0.35)$) {\faFacebook};
-
-\node[anchor=west] at ($(current page.south west)+(0.85,0.85)$) {www.mathworld.ai};
-\node[anchor=west] at ($(current page.south west)+(0.85,0.35)$) {{\eng{emailname@mathworld.ai}}};
-\node[anchor=east] at ($(current page.south east)+(-0.85,0.85)$) {{\eng{MathWorld AI}}};
-\node[anchor=east] at ($(current page.south east)+(-0.85,0.35)$) {facebook profile};
+\node[color=white] at ($(current page.south west)+(0.35,0.6)$) {\titlefont\bfseries Σ};
+\node[anchor=east] at ($(current page.south east)+(-0.85,0.6)$) {\eng{EduTeX}};
 \end{tikzpicture}
 }
 \newcommand{\titlos}[3]{
@@ -137,8 +118,6 @@
 	\draw[line width=.5mm,white,yshift=7mm] (0,0) -- (30:0.75);
 	\draw[line width=.5mm,white,yshift=7mm] (0,0) -- (150:0.75);
 
-%	\node (fig1) at ($(current page.north west)+(1.2cm,-1.2cm)$)
-%{\includesvg[width=1.3cm]{/usr/local/texlive/texmf-local/tex/latex/local/mathworld/g64}};
 	\node at ($(current page.north west)+(5,-1)$) {\titlefont{\fontsize{20}{22}\selectfont \textcolor{maincolor}{\textbf{Math}}World.ai}};
 	\node at ($(current page.north west)+(5.7,-0.8)$) {\footnotesize\fontsize{0.75em}{0.98em} \titlefont{}};
 	\node at ($(current page.north west)+(5,-1.7)$) {\fontsize{14}{22}\selectfont Mathematics in Tech};

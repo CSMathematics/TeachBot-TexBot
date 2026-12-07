@@ -8,6 +8,7 @@ export interface TemplateStyle {
     name: string;
     nameEl: string;
     description: string;
+    descriptionEl?: string;
     previewColor: string;
     image?: string;
     tags?: string[];
@@ -26,28 +27,31 @@ export const TEMPLATE_STYLES: TemplateStyle[] = [
         id: 'classic',
         name: 'Classic',
         nameEl: 'Κλασικό',
-        description: 'Centred single-column layout with MathWorld branding',
+        description: 'Centred single-column layout with EduTeX branding',
+        descriptionEl: 'Μονή στήλη με κεντραρισμένη κεφαλίδα',
         previewColor: '#aa1212',
-        image: '/templates/classic-preview.jpg',
-        tags: ['Math', 'Clean'],
+        image: '/templates/classic-preview.svg',
+        tags: ['Μαθηματικά', 'Μονόστηλο'],
     },
     {
         id: 'modern',
         name: 'Modern',
         nameEl: 'Μοντέρνο',
         description: 'Two-column layout with side branding and social links',
+        descriptionEl: 'Δύο στήλες με πλευρική επωνυμία',
         previewColor: '#1285cc',
-        image: '/templates/modern-preview.jpg',
-        tags: ['Elegant', 'Two Column'],
+        image: '/templates/modern-preview.svg',
+        tags: ['Δίστηλο', 'Κεφαλίδα'],
     },
     {
         id: 'scientific',
         name: 'Scientific',
         nameEl: 'Επιστημονικό',
         description: 'Grid header with math formulas, decorative squares, two-column body',
+        descriptionEl: 'Κεφαλίδα σε πλέγμα με μαθηματικούς τύπους και δίστηλο σώμα',
         previewColor: '#1285cc',
-        image: '/templates/scientific-preview.jpg',
-        tags: ['Academic', 'Grid'],
+        image: '/templates/scientific-preview.svg',
+        tags: ['Ακαδημαϊκό', 'Πλέγμα'],
     },
 ];
 
@@ -62,14 +66,14 @@ export const DEFAULT_TEMPLATE_CONFIG: TemplateConfig = {
 // ── Preset Colors ────────────────────────────────────────────────────
 
 export const PRESET_COLORS = [
-    { name: 'Blue', hex: '#1285cc' },
-    { name: 'Red', hex: '#aa1212' },
-    { name: 'Teal', hex: '#0094a8' },
-    { name: 'Purple', hex: '#6b21a8' },
-    { name: 'Green', hex: '#15803d' },
-    { name: 'Orange', hex: '#c2410c' },
-    { name: 'Dark Blue', hex: '#1e3a5f' },
-    { name: 'Rose', hex: '#be123c' },
+    { name: 'Μπλε', hex: '#1285cc' },
+    { name: 'Κόκκινο', hex: '#aa1212' },
+    { name: 'Πετρόλ', hex: '#0094a8' },
+    { name: 'Μωβ', hex: '#6b21a8' },
+    { name: 'Πράσινο', hex: '#15803d' },
+    { name: 'Πορτοκαλί', hex: '#c2410c' },
+    { name: 'Σκούρο Μπλε', hex: '#1e3a5f' },
+    { name: 'Βυσσινί', hex: '#be123c' },
 ];
 
 // ── Helper ───────────────────────────────────────────────────────────

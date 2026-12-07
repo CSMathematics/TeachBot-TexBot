@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from './ui';
-import { Button } from './ui';
+import React from 'react';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription, Button } from './ui';
 import { Save, Globe, Lock, ShieldAlert } from 'lucide-react';
+import { TagInput } from './TagInput';
 
 interface ExerciseEditFormProps {
     exerciseData: {
@@ -21,38 +21,27 @@ interface ExerciseEditFormProps {
 }
 
 export function ExerciseEditForm({ exerciseData, onChange, onSave, isSaving }: ExerciseEditFormProps) {
-    const [tagInput, setTagInput] = useState('');
-
-    const handleAddTag = () => {
-        if (tagInput.trim() && !exerciseData.tags.includes(tagInput.trim())) {
-            onChange({ ...exerciseData, tags: [...exerciseData.tags, tagInput.trim()] });
-            setTagInput('');
-        }
-    };
-
-    const handleRemoveTag = (tagToRemove: string) => {
-        onChange({ ...exerciseData, tags: exerciseData.tags.filter(t => t !== tagToRemove) });
-    };
+    const idPrefix = React.useId();
 
     return (
         <Card className="h-full flex flex-col border-0 shadow-none bg-transparent">
-            <CardHeader className="px-4 py-3 border-b flex-none">
-                <CardTitle className="text-lg font-semibold flex items-center justify-between">
-                    <span>Metadata Άσκησης</span>
+            <CardHeader className="px-4 py-3 border-b border-border flex-none">
+                <CardTitle className="text-base font-medium">
+                    Στοιχεία Άσκησης
                 </CardTitle>
                 <CardDescription>
-                    Ορίστε τα χαρακτηριστικά της άσκησης για αποθήκευση στην τράπεζα θεμάτων.
+                    Στοιχεία για την αποθήκευση στην τράπεζα ασκήσεων.
                 </CardDescription>
             </CardHeader>
-            <CardContent className="flex-1 overflow-y-auto p-4 space-y-6">
-
+            <CardContent className="flex-1 overflow-y-auto p-4 space-y-5">
                 <div className="space-y-4">
                     <div>
-                        <label className="text-sm font-medium mb-1.5 block text-foreground">Τίτλος (Προαιρετικό)</label>
+                        <label htmlFor={`${idPrefix}-title`} className="text-sm font-medium mb-1.5 block text-foreground">Τίτλος</label>
                         <input
+                            id={`${idPrefix}-title`}
                             type="text"
-                            className="w-full rounded-md border border-input bg-background text-foreground px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                            placeholder="π.χ. Βασικό Όριο με συζυγή παράσταση"
+                            className="w-full rounded-md border border-input bg-background text-foreground px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                            placeholder="π.χ. Βασικό όριο με συζυγή παράσταση"
                             value={exerciseData.title || ''}
                             onChange={(e) => onChange({ ...exerciseData, title: e.target.value })}
                         />
@@ -60,17 +49,18 @@ export function ExerciseEditForm({ exerciseData, onChange, onSave, isSaving }: E
 
                     <div>
                         <div className="flex justify-between items-center mb-1.5">
-                            <label className="text-sm font-medium text-foreground">Βαθμός Δυσκολίας</label>
-                            <span className="text-sm font-bold text-primary">{exerciseData.difficulty || 3}/5</span>
+                            <label htmlFor={`${idPrefix}-difficulty`} className="text-sm font-medium text-foreground">Βαθμός Δυσκολίας</label>
+                            <span className="text-sm font-medium text-primary tabular-nums">{exerciseData.difficulty || 3}/5</span>
                         </div>
                         <input
+                            id={`${idPrefix}-difficulty`}
                             type="range"
                             min="1"
                             max="5"
                             step="1"
                             value={exerciseData.difficulty || 3}
-                            onChange={(e) => onChange({ ...exerciseData, difficulty: parseInt(e.target.value) })}
-                            className="w-full accent-primary"
+                            onChange={(e) => onChange({ ...exerciseData, difficulty: parseInt(e.target.value, 10) })}
+                            className="min-h-11 w-full accent-primary cursor-pointer"
                         />
                         <div className="flex justify-between text-xs text-muted-foreground mt-1">
                             <span>Εύκολο (1)</span>
@@ -79,98 +69,86 @@ export function ExerciseEditForm({ exerciseData, onChange, onSave, isSaving }: E
                     </div>
 
                     <div>
-                        <label className="text-sm font-medium mb-1.5 block text-foreground">Περιγραφή / Σημειώσεις</label>
+                        <label htmlFor={`${idPrefix}-description`} className="text-sm font-medium mb-1.5 block text-foreground">Περιγραφή / Σημειώσεις</label>
                         <textarea
-                            className="w-full rounded-md border border-input bg-background text-foreground px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary h-20 resize-none"
-                            placeholder="Προσθέστε σημειώσεις για τη χρήση της άσκησης..."
+                            id={`${idPrefix}-description`}
+                            className="w-full rounded-md border border-input bg-background text-foreground px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring h-20 resize-none"
+                            placeholder="Προαιρετικές σημειώσεις διδασκαλίας"
                             value={exerciseData.description || ''}
                             onChange={(e) => onChange({ ...exerciseData, description: e.target.value })}
                         />
                     </div>
 
                     <div>
-                        <label className="text-sm font-medium mb-1.5 block text-foreground">Βιβλιογραφία / Πηγή</label>
+                        <label htmlFor={`${idPrefix}-bibliography`} className="text-sm font-medium mb-1.5 block text-foreground">Βιβλιογραφία / Πηγή</label>
                         <input
+                            id={`${idPrefix}-bibliography`}
                             type="text"
-                            className="w-full rounded-md border border-input bg-background text-foreground px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                            className="w-full rounded-md border border-input bg-background text-foreground px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                             placeholder="π.χ. Πανελλαδικές 2023, Θέμα Γ"
                             value={exerciseData.bibliography || ''}
                             onChange={(e) => onChange({ ...exerciseData, bibliography: e.target.value })}
                         />
                     </div>
 
-                    <div>
-                        <label className="text-sm font-medium mb-1.5 block text-foreground">Tags</label>
-                        <div className="flex gap-2 mb-2">
-                            <input
-                                type="text"
-                                className="flex-1 rounded-md border border-input bg-background text-foreground px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                                placeholder="π.χ. SOS, Επαναληπτική"
-                                value={tagInput}
-                                onChange={(e) => setTagInput(e.target.value)}
-                                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddTag(); } }}
-                            />
-                            <Button type="button" variant="secondary" onClick={handleAddTag} className="px-3 py-1.5 h-auto">Add</Button>
-                        </div>
-                        <div className="flex flex-wrap gap-2 text-sm mt-2">
-                            {exerciseData.tags?.map(tag => (
-                                <span key={tag} className="inline-flex items-center gap-1 bg-secondary text-secondary-foreground px-2 py-1 rounded-md">
-                                    {tag}
-                                    <button onClick={() => handleRemoveTag(tag)} className="text-muted-foreground hover:text-destructive text-xs font-bold leading-none">&times;</button>
-                                </span>
-                            ))}
-                        </div>
-                    </div>
+                    <TagInput
+                        id={`${idPrefix}-tag-input`}
+                        label="Ετικέτες"
+                        placeholder="π.χ. SOS, Επαναληπτική"
+                        value={exerciseData.tags || []}
+                        onChange={(tags) => onChange({ ...exerciseData, tags })}
+                    />
 
                     <div className="pt-4 border-t border-border">
-                        <label className="text-sm font-medium mb-3 block text-foreground">Ορατότητα (Privacy)</label>
+                        <span className="text-sm font-medium mb-3 block text-foreground">Ορατότητα</span>
                         <div className="grid grid-cols-2 gap-3">
                             <button
                                 type="button"
+                                aria-pressed={!exerciseData.isPublic}
                                 onClick={() => onChange({ ...exerciseData, isPublic: false })}
-                                className={`flex flex-col items-center justify-center gap-2 p-3 rounded-xl border-2 transition-all ${!exerciseData.isPublic
+                                className={`min-h-11 flex flex-col items-center justify-center gap-1.5 p-3 rounded-md border transition-colors ${!exerciseData.isPublic
                                     ? 'border-primary bg-primary/10 text-primary'
                                     : 'border-border bg-background text-muted-foreground hover:border-input hover:bg-muted'
                                     }`}
                             >
-                                <Lock className="w-5 h-5" />
+                                <Lock className="w-4 h-4" aria-hidden="true" />
                                 <span className="text-sm font-medium">Ιδιωτική</span>
                             </button>
                             <button
                                 type="button"
+                                aria-pressed={exerciseData.isPublic}
                                 onClick={() => onChange({ ...exerciseData, isPublic: true })}
-                                className={`flex flex-col items-center justify-center gap-2 p-3 rounded-xl border-2 transition-all ${exerciseData.isPublic
-                                    ? 'border-emerald-500 bg-emerald-500/10 text-emerald-500'
+                                className={`min-h-11 flex flex-col items-center justify-center gap-1.5 p-3 rounded-md border transition-colors ${exerciseData.isPublic
+                                    ? 'border-emerald-600 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
                                     : 'border-border bg-background text-muted-foreground hover:border-input hover:bg-muted'
                                     }`}
                             >
-                                <Globe className="w-5 h-5" />
+                                <Globe className="w-4 h-4" aria-hidden="true" />
                                 <span className="text-sm font-medium">Δημόσια</span>
                             </button>
                         </div>
                         {exerciseData.isPublic && (
-                            <p className="text-xs text-emerald-500 mt-2 flex items-center gap-1.5">
-                                <ShieldAlert className="w-3.5 h-3.5" />
-                                Η άσκηση θα είναι ορατή στο Public Pool του συστήματος.
+                            <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-2 flex items-center gap-1.5">
+                                <ShieldAlert className="w-4 h-4" aria-hidden="true" />
+                                Η άσκηση θα είναι ορατή στη δημόσια συλλογή.
                             </p>
                         )}
                     </div>
-
                 </div>
             </CardContent>
             <div className="p-4 border-t border-border bg-muted/30">
                 <Button
-                    variant="primary"
+                    variant="default"
                     className="w-full flex items-center justify-center gap-2"
                     onClick={onSave}
                     disabled={isSaving || !exerciseData.topicId}
                 >
-                    <Save className="w-4 h-4" />
-                    {isSaving ? 'Αποθήκευση...' : 'Αποθήκευση στη Βάση'}
+                    <Save className="w-4 h-4" aria-hidden="true" />
+                    {isSaving ? 'Αποθήκευση...' : 'Αποθήκευση στην Τράπεζα'}
                 </Button>
                 {!exerciseData.topicId && (
                     <p className="text-xs text-destructive mt-2 text-center">
-                        Απαιτείται επιλογή θέματος (Syllabus) πριν την αποθήκευση.
+                        Επιλέξτε θεματική ενότητα από την ύλη πριν από την αποθήκευση.
                     </p>
                 )}
             </div>

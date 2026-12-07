@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, Button, Input, Label } from './ui';
-import { updateNode } from '../services/syllabusService';
+import { getSyllabusTree as getSyllabusTreeLocal, saveSyllabusTree } from '../services/syllabusStorage';
 import { getPrerequisiteSuggestion } from '../services/geminiService';
-import { Loader2, Sparkles } from 'lucide-react';
+import { Loader2, Wand2 } from 'lucide-react';
 
 interface EditNodeDialogProps {
     isOpen: boolean;
     onClose: () => void;
     nodeId: string;
+    syllabusId: string;
     currentTitle: string;
     currentContentType?: 'THEORY' | 'METHODOLOGY';
     currentPrerequisites?: string;
@@ -15,7 +16,7 @@ interface EditNodeDialogProps {
     onSuccess: () => void;
 }
 
-const EditNodeDialog: React.FC<EditNodeDialogProps> = ({ isOpen, onClose, nodeId, currentTitle, currentContentType, currentPrerequisites, type, onSuccess }) => {
+const EditNodeDialog: React.FC<EditNodeDialogProps> = ({ isOpen, onClose, nodeId, syllabusId, currentTitle, currentContentType, currentPrerequisites, type, onSuccess }) => {
     const [title, setTitle] = useState(currentTitle);
     const [contentType, setContentType] = useState<'THEORY' | 'METHODOLOGY'>(currentContentType || 'THEORY');
     const [prerequisites, setPrerequisites] = useState(currentPrerequisites || '');
@@ -43,7 +44,11 @@ const EditNodeDialog: React.FC<EditNodeDialogProps> = ({ isOpen, onClose, nodeId
         setLoading(true);
         setError(null);
         try {
-            await updateNode(nodeId, title, type === 'PARAGRAPH' ? contentType : undefined, prerequisites);
+                if (!syllabusId) throw new Error('No syllabus selected');
+
+                const tree = getSyllabusTreeLocal(syllabusId);
+                const newTree = updateNodeInTree(tree, nodeId, title, contentType, prerequisites);
+                saveSyllabusTree(syllabusId, newTree);
             onSuccess();
             onClose();
         } catch (err) {
@@ -53,6 +58,27 @@ const EditNodeDialog: React.FC<EditNodeDialogProps> = ({ isOpen, onClose, nodeId
             setLoading(false);
         }
     };
+
+    function updateNodeInTree(nodes: any[], nodeId: string, title: string, contentType?: string, prerequisites?: string): any[] {
+        return nodes.map(node => {
+            if (node.Id === nodeId) {
+                return { ...node, Name: title, contentType, prerequisites: prerequisites?.trim() };
+            }
+            if (node.children && node.children.length > 0) {
+                return { ...node, children: updateNodeInTree(node.children, nodeId, title, contentType, prerequisites) };
+            }
+            if (node.chapters && node.chapters.length > 0) {
+                return { ...node, chapters: updateNodeInTree(node.chapters, nodeId, title, contentType, prerequisites) };
+            }
+            if (node.sections && node.sections.length > 0) {
+                return { ...node, sections: updateNodeInTree(node.sections, nodeId, title, contentType, prerequisites) };
+            }
+            if (node.paragraphs && node.paragraphs.length > 0) {
+                return { ...node, paragraphs: updateNodeInTree(node.paragraphs, nodeId, title, contentType, prerequisites) };
+            }
+            return node;
+        });
+    }
 
     const handleAiSuggest = async () => {
         if (!title.trim()) {
@@ -86,11 +112,11 @@ const EditNodeDialog: React.FC<EditNodeDialogProps> = ({ isOpen, onClose, nodeId
                 </DialogHeader>
                 <div className="grid gap-4 py-4">
                     <div className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor="title" className="text-right">
+                        <Label htmlFor="edit-node-title" className="text-right">
                             Τίτλος
                         </Label>
                         <Input
-                            id="title"
+                            id="edit-node-title"
                             value={title}
                             onChange={(e) => setTitle(e.target.value)}
                             className="col-span-3"
@@ -100,9 +126,9 @@ const EditNodeDialog: React.FC<EditNodeDialogProps> = ({ isOpen, onClose, nodeId
 
                     {type === 'PARAGRAPH' && (
                         <div className="grid grid-cols-4 items-center gap-4">
-                            <Label htmlFor="contentType" className="text-right">
+                            <span className="text-sm font-medium text-right">
                                 Είδος
-                            </Label>
+                            </span>
                             <div className="col-span-3 flex gap-4">
                                 <div className="flex items-center space-x-2">
                                     <input
@@ -132,27 +158,27 @@ const EditNodeDialog: React.FC<EditNodeDialogProps> = ({ isOpen, onClose, nodeId
 
                     {(type === 'CHAPTER' || type === 'SECTION') && (
                         <div className="grid grid-cols-4 items-start gap-4">
-                            <Label htmlFor="prerequisites" className="text-right pt-2">
+                            <Label htmlFor="edit-node-prerequisites" className="text-right pt-2">
                                 Προαπαιτούμενα
                             </Label>
                             <div className="col-span-3 space-y-2">
                                 <textarea
-                                    id="prerequisites"
+                                    id="edit-node-prerequisites"
                                     value={prerequisites}
                                     onChange={(e) => setPrerequisites(e.target.value)}
                                     className="w-full min-h-[80px] px-3 py-2 rounded-md border border-border bg-background text-sm focus:ring-2 focus:ring-primary/20 outline-none"
-                                    placeholder="π.χ. Βασικές ταυτότητες, Παραγώγιση, ..."
+                                    placeholder="π.χ. Βασικές ταυτότητες, Παραγώγιση"
                                 />
                                 <Button
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    className="text-xs h-7 gap-1"
+                                    className="text-xs h-8 gap-1.5"
                                     onClick={handleAiSuggest}
                                     disabled={suggesting}
                                 >
-                                    {suggesting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3 text-purple-500" />}
-                                    {suggesting ? 'Σκέφτεται...' : 'AI Suggest'}
+                                    {suggesting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Wand2 className="h-4 w-4 text-primary" aria-hidden="true" />}
+                                    {suggesting ? 'Επεξεργασία...' : 'Πρόταση AI'}
                                 </Button>
                             </div>
                         </div>
@@ -163,11 +189,11 @@ const EditNodeDialog: React.FC<EditNodeDialogProps> = ({ isOpen, onClose, nodeId
                     )}
                 </div>
                 <DialogFooter>
-                    <Button variant="outline" onClick={onClose} disabled={loading}>
+                    <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
                         Ακύρωση
                     </Button>
-                    <Button onClick={handleSave} disabled={loading || !title.trim()}>
-                        {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    <Button type="button" onClick={handleSave} disabled={loading || !title.trim()}>
+                        {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
                         Αποθήκευση
                     </Button>
                 </DialogFooter>

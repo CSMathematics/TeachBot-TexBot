@@ -1,75 +1,117 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
 
 @import "tailwindcss";
 @config "./tailwind.config.ts";
 
 @layer base {
+  *, *::before, *::after {
+    transition-timing-function: var(--easing-standard);
+  }
   :root {
-    --background: 210 40% 98%;
-    --foreground: 222 47% 11%;
+    color-scheme: light;
+    /* Warm paper ramp — the print-shop world */
+    --background: 42 33% 97%;
+    --foreground: 30 12% 10%;
 
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --card-foreground: 30 12% 10%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
+    --popover-foreground: 30 12% 10%;
 
-    --primary: 243 75% 59%;
-    /* Indigo-600 */
-    --primary-foreground: 210 40% 98%;
+    --primary: 221 83% 53%;
+    /* Brand blue #2563EB, white text 5.1:1 */
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222 47% 11.2%;
+    --secondary: 40 20% 94%;
+    --secondary-foreground: 30 12% 10%;
 
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215 16% 47%;
+    --muted: 40 20% 94%;
+    --muted-foreground: 35 8% 38%; /* warm grey, 6.5:1 on white */
 
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222 47% 11.2%;
+    --accent: 40 22% 91%;
+    --accent-foreground: 30 12% 10%;
 
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 72% 51%; /* #DC2626, 4.8:1 with white */
+    --destructive-foreground: 0 0% 100%;
 
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 243 75% 59%;
+    --border: 40 14% 88%;
+    --input: 40 14% 86%;
+    --ring: 221 83% 53%;
 
-    --radius: 0.75rem;
+      --radius-sm: 0.375rem;  /* 6px */
+      --radius-md: 0.5rem;    /* 8px */
+      --radius-lg: 0.75rem;   /* 12px */
+      --radius-xl: 1rem;      /* 16px */
+      --radius-full: 9999px;
+
+    /* Motion tokens — one easing, three durations */
+    --duration-fast: 150ms;   /* hover */
+    --duration-base: 200ms;   /* menus, small moves */
+    --duration-slow: 400ms;   /* entrances */
+    --easing-standard: cubic-bezier(0.22, 1, 0.36, 1);
+
+    /* Touch target minimum */
+    --touch-target-min: 44px;
+
+    /* Z-index scale */
+    --z-base: 0;
+    --z-dropdown: 100;
+    --z-sticky: 200;
+    --z-modal-backdrop: 1000;
+    --z-modal: 1010;
+    --z-toast: 2000;
+    --z-tooltip: 3000;
   }
 
   .dark {
-    --background: 230 14% 8%;
-    /* #111217 */
-    --foreground: 0 0% 100%;
+    color-scheme: dark;
+    /* Warm charcoal — ink at night */
+    --background: 30 6% 8%;
+    --foreground: 40 10% 93%;
 
-    --card: 222 16% 12%;
-    /* #1A1D24 */
-    --card-foreground: 0 0% 100%;
+    --card: 30 5% 11%;
+    --card-foreground: 40 10% 93%;
 
-    --popover: 222 16% 12%;
-    --popover-foreground: 0 0% 100%;
+    --popover: 30 5% 11%;
+    --popover-foreground: 40 10% 93%;
 
-    --primary: 217 91% 60%;
-    /* #3B82F6 */
-    --primary-foreground: 0 0% 100%;
+    --primary: 217 91% 68%;
+    /* #60a5fa - brand blue, readable as text and as a fill with dark text */
+    --primary-foreground: 30 6% 8%;
 
-    --secondary: 221 16% 16%;
-    /* #232730 */
-    --secondary-foreground: 0 0% 100%;
+    --secondary: 30 4% 15%;
+    --secondary-foreground: 40 10% 93%;
 
-    --muted: 221 16% 16%;
-    --muted-foreground: 218 11% 65%;
+    --muted: 30 4% 15%;
+    --muted-foreground: 35 5% 64%;
+    /* warm grey, 6.8:1 on card */
 
-    --accent: 221 16% 16%;
-    --accent-foreground: 0 0% 100%;
+    --accent: 30 4% 17%;
+    --accent-foreground: 40 10% 93%;
 
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 100%;
+    --destructive: 358 76% 59%;
+    /* #e5484d with dark text, 4.7:1 */
+    --destructive-foreground: 30 6% 8%;
 
-    --border: 220 11% 20%;
-    /* #2E323A */
-    --input: 220 11% 20%;
-    --ring: 217 91% 60%;
+    --border: 30 4% 19%;
+    --input: 30 4% 18%;
+    --ring: 217 91% 68%;
+  }
+
+  /* Reduced motion support */
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --duration-fast: 0ms;
+      --duration-base: 0ms;
+      --duration-slow: 0ms;
+    }
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
@@ -81,13 +123,53 @@
   body {
     @apply bg-background text-foreground font-sans antialiased;
   }
+
+  /* Placeholder contrast - meets 4.5:1 in both themes */
+  ::placeholder {
+    @apply text-muted-foreground/70;
+  }
+  ::-webkit-input-placeholder {
+    @apply text-muted-foreground/70;
+  }
+  ::-moz-placeholder {
+    @apply text-muted-foreground/70 opacity-100;
+  }
+  :-ms-input-placeholder {
+    @apply text-muted-foreground/70;
+  }
+
+  /* Focus visible styles */
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+
+  /* Selection styles */
+  ::selection {
+    @apply bg-primary/20 text-primary;
+  }
+
+  /* One icon stroke everywhere (lucide default is 2) */
+  svg.lucide {
+    stroke-width: 1.5;
+  }
 }
 
-/* Glassmorphism Utilities */
+/* Solid Surface Utilities (replaces legacy glass styles) */
 .glass {
-  @apply bg-white/70 backdrop-blur-md border border-white/20 shadow-lg dark:bg-card/90 dark:border-white/5 dark:backdrop-blur-xl;
+  @apply bg-card border border-border shadow-md;
 }
 
 .glass-card {
-  @apply bg-white/80 backdrop-blur-sm border border-slate-200/60 shadow-sm dark:bg-card dark:border-white/5;
+  @apply bg-card border border-border shadow-sm;
+}
+
+/* Utility for touch targets */
+.touch-target {
+  @apply min-h-[44px] min-w-[44px];
+}
+
+/* Screen reader only */
+.sr-only {
+  @apply absolute w-px h-px p-0 -m-px overflow-hidden whitespace-nowrap border-0;
+  clip: rect(0, 0, 0, 0);
 }

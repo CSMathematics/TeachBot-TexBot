@@ -13,7 +13,7 @@ const ProcessNode = ({ data }: any) => {
     return (
         <div className="px-4 py-2 shadow-md rounded-md bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 w-full min-w-[150px] text-center relative">
             <Handle type="target" position={Position.Top} className="!bg-slate-500" />
-            <div className="font-bold text-xs mb-1 text-slate-500 uppercase tracking-wider">Process</div>
+            <div className="font-medium text-xs mb-1 text-slate-500">Διαδικασία</div>
             <div className="text-sm font-medium">
                 <Latex>{data.label}</Latex>
             </div>
@@ -24,15 +24,15 @@ const ProcessNode = ({ data }: any) => {
 
 const DecisionNode = ({ data }: any) => {
     return (
-        <div className="px-6 py-4 shadow-md rounded-lg bg-indigo-50 dark:bg-indigo-900/20 border-2 border-indigo-200 dark:border-indigo-800 w-full min-w-[180px] text-center transform rotate-0 relative">
-            <Handle type="target" position={Position.Top} className="!bg-indigo-500" />
-            <div className="font-bold text-xs mb-1 text-indigo-500 uppercase tracking-wider">Decision</div>
-            <div className="text-sm font-medium text-indigo-900 dark:text-indigo-100">
+        <div className="px-6 py-4 shadow-md rounded-lg bg-amber-50 dark:bg-amber-950/30 border-2 border-amber-300 dark:border-amber-700 w-full min-w-[180px] text-center transform rotate-0 relative">
+            <Handle type="target" position={Position.Top} className="!bg-amber-500" />
+            <div className="font-medium text-xs mb-1 text-amber-700 dark:text-amber-300">Απόφαση</div>
+            <div className="text-sm font-medium text-amber-950 dark:text-amber-100">
                 <Latex>{data.label}</Latex>
             </div>
-            <Handle type="source" position={Position.Bottom} className="!bg-indigo-500" />
-            <Handle type="source" position={Position.Right} id="right" className="!bg-indigo-500" />
-            <Handle type="source" position={Position.Left} id="left" className="!bg-indigo-500" />
+            <Handle type="source" position={Position.Bottom} className="!bg-amber-500" />
+            <Handle type="source" position={Position.Right} id="right" className="!bg-amber-500" />
+            <Handle type="source" position={Position.Left} id="left" className="!bg-amber-500" />
         </div>
     );
 };
@@ -40,7 +40,7 @@ const DecisionNode = ({ data }: any) => {
 const StartNode = ({ data }: any) => {
     return (
         <div className="px-4 py-2 shadow-md rounded-full bg-emerald-100 dark:bg-emerald-900/30 border-2 border-emerald-400 dark:border-emerald-600 min-w-[120px] text-center relative">
-            <div className="text-sm font-bold text-emerald-800 dark:text-emerald-200">
+            <div className="text-sm font-medium text-emerald-800 dark:text-emerald-200">
                 <Latex>{data.label}</Latex>
             </div>
             <Handle type="source" position={Position.Bottom} className="!bg-emerald-500" />
@@ -52,7 +52,7 @@ const EndNode = ({ data }: any) => {
     return (
         <div className="px-4 py-2 shadow-md rounded-full bg-rose-100 dark:bg-rose-900/30 border-2 border-rose-400 dark:border-rose-600 min-w-[120px] text-center relative">
             <Handle type="target" position={Position.Top} className="!bg-rose-500" />
-            <div className="text-sm font-bold text-rose-800 dark:text-rose-200">
+            <div className="text-sm font-medium text-rose-800 dark:text-rose-200">
                 <Latex>{data.label}</Latex>
             </div>
         </div>
@@ -218,14 +218,14 @@ const ReactFlowChart: React.FC<ReactFlowChartProps> = ({ initialNodes, initialEd
                 <Background color="#ccc" gap={16} />
                 <Controls />
                 <Panel position="top-right" className="bg-white dark:bg-slate-800 p-2 rounded-lg shadow-md border border-slate-200 dark:border-slate-700 flex gap-2">
-                    <button onClick={onDownload} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded transition-colors" title="Download PNG">
-                        <Download className="w-5 h-5 text-slate-600 dark:text-slate-300" />
+                    <button type="button" onClick={onDownload} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded transition-colors" title="Λήψη PNG" aria-label="Λήψη PNG">
+                        <Download className="w-4 h-4 text-slate-600 dark:text-slate-300" aria-hidden="true" />
                     </button>
-                    <button onClick={onPrint} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded transition-colors" title="Print">
-                        <Printer className="w-5 h-5 text-slate-600 dark:text-slate-300" />
+                    <button type="button" onClick={onPrint} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded transition-colors" title="Εκτύπωση" aria-label="Εκτύπωση">
+                        <Printer className="w-4 h-4 text-slate-600 dark:text-slate-300" aria-hidden="true" />
                     </button>
-                    <button onClick={onExport} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded transition-colors" title="Export JSON">
-                        <FileJson className="w-5 h-5 text-slate-600 dark:text-slate-300" />
+                    <button type="button" onClick={onExport} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded transition-colors" title="Εξαγωγή JSON" aria-label="Εξαγωγή JSON">
+                        <FileJson className="w-4 h-4 text-slate-600 dark:text-slate-300" aria-hidden="true" />
                     </button>
                 </Panel>
             </ReactFlow>

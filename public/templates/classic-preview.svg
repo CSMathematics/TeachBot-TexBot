@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" fill="none">
+  <defs>
+    <filter id="shadow" x="170" y="8" width="300" height="352" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="9"/></filter>
+  </defs>
+  <rect width="640" height="360" fill="#f1f3f6"/>
+  <ellipse cx="320" cy="343" rx="132" ry="10" fill="#475569" opacity=".14" filter="url(#shadow)"/>
+  <rect x="207" y="17" width="226" height="326" rx="4" fill="#fff" stroke="#d9dee7"/>
+  <rect x="207.5" y="17.5" width="225" height="325" rx="3.5" stroke="#fff"/>
+  <rect x="270" y="38" width="24" height="24" rx="4" fill="#aa1212"/>
+  <path d="M278 55V45h3v7h6v3h-9Z" fill="#fff"/>
+  <text x="301" y="48" fill="#9399a3" font-family="Arial,sans-serif" font-size="6.5" letter-spacing=".25">ΕΞΕΤΑΣΕΙΣ &amp; ΦΥΛΛΑΔΙΑ ΣΕ LATEX</text>
+  <text x="301" y="60" fill="#aa1212" font-family="Arial,sans-serif" font-size="14" font-weight="700">EduTeX</text>
+  <path d="M239 72h162" stroke="#d1d5db"/>
+  <text x="320" y="84" fill="#64748b" font-family="Arial,sans-serif" font-size="6.5" text-anchor="middle" letter-spacing=".5">ΑΣΚΗΣΕΙΣ - ΠΡΟΒΛΗΜΑΤΑ</text>
+  <text x="320" y="96" fill="#334155" font-family="Arial,sans-serif" font-size="7" font-weight="700" text-anchor="middle">15 ΙΟΥΝΙΟΥ 2026</text>
+  <text x="320" y="116" fill="#172033" font-family="Arial,sans-serif" font-size="11" font-weight="700" text-anchor="middle">ΔΙΑΓΩΝΙΣΜΑ ΑΛΓΕΒΡΑΣ</text>
+  <text x="320" y="133" fill="#aa1212" font-family="Arial,sans-serif" font-size="15" font-weight="700" text-anchor="middle">Β΄ ΛΥΚΕΙΟΥ</text>
+  <path d="M240 147h43m8 0h43m8 0h58" stroke="#aeb6c2" stroke-width=".8" stroke-dasharray="2 2"/>
+  <path d="M240 160h160" stroke="#e2e6ec"/>
+  <text x="240" y="176" fill="#aa1212" font-family="Arial,sans-serif" font-size="8" font-weight="700">ΘΕΜΑ Α</text>
+  <path d="M240 185h160M240 193h148M240 201h156" stroke="#cbd2dc" stroke-width="2" stroke-linecap="round"/>
+  <text x="240" y="220" fill="#aa1212" font-family="Arial,sans-serif" font-size="8" font-weight="700">ΘΕΜΑ Β</text>
+  <path d="M240 229h160M240 237h142M240 245h154M240 253h130" stroke="#cbd2dc" stroke-width="2" stroke-linecap="round"/>
+  <path d="M240 277h160M240 285h151M240 293h157M240 301h120" stroke="#e0e5eb" stroke-width="2" stroke-linecap="round"/>
+  <path d="M240 321h160" stroke="#edf0f4"/>
+</svg>

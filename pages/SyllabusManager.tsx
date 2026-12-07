@@ -1,14 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, Button, Badge } from '../components/ui';
-import { Plus, Edit2, Trash2, BookOpen, MoreVertical, Loader2 } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle, Button, Badge, Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, Input, Label, Select } from '../components/ui';
+import { Plus, Edit2, Trash2, BookOpen, Loader2, FileText, Upload, Download, Tag } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { fetchAllSyllabuses, deleteSyllabus, Syllabus } from '../services/syllabusService';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, Input, Label, Select } from '../components/ui';
-import { updateSyllabus, importSyllabus, fetchSyllabusTree } from '../services/syllabusService';
-import { Upload, Download } from 'lucide-react';
+import { Syllabus } from '../types';
+import { saveSyllabus as saveSyllabusLocal, getAllSyllabuses as getAllSyllabusesLocal, deleteSyllabus as deleteSyllabusLocal, importSyllabus as importSyllabusLocal, getSyllabusTree as getSyllabusTreeLocal } from '../services/syllabusStorage';
+import { useUser } from '../contexts/UserContext';
+import { useToast } from '../components/Toast';
+import { TagManager } from '../components/TagManager';
 
 const SyllabusManager: React.FC = () => {
     const navigate = useNavigate();
+    const { user } = useUser();
+    const { toast } = useToast();
+    const [activeTab, setActiveTab] = useState<'syllabuses' | 'tags'>('syllabuses');
     const [syllabuses, setSyllabuses] = useState<Syllabus[]>([]);
     const [loading, setLoading] = useState(true);
     const [editingId, setEditingId] = useState<string | null>(null);
@@ -24,7 +28,7 @@ const SyllabusManager: React.FC = () => {
     const loadSyllabuses = async () => {
         setLoading(true);
         try {
-            const data = await fetchAllSyllabuses(); // API call handles user context
+            const data = getAllSyllabusesLocal();
             setSyllabuses(data);
         } catch (err) {
             console.error(err);
@@ -35,7 +39,7 @@ const SyllabusManager: React.FC = () => {
 
     const handleExport = async (syllabus: Syllabus) => {
         try {
-            const tree = await fetchSyllabusTree(syllabus.id);
+            const tree = getSyllabusTreeLocal(syllabus.id);
             const exportData = {
                 name: syllabus.name,
                 type: syllabus.type,
@@ -52,9 +56,10 @@ const SyllabusManager: React.FC = () => {
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
+            toast('Η ύλη εξήχθη σε JSON.', 'success');
         } catch (err) {
             console.error(err);
-            alert('Failed to export syllabus');
+            toast('Αποτυχία εξαγωγής ύλης.', 'error');
         }
     };
 
@@ -71,36 +76,39 @@ const SyllabusManager: React.FC = () => {
             try {
                 const json = JSON.parse(e.target?.result as string);
                 if (!json.tree || !Array.isArray(json.tree)) {
-                    throw new Error("Invalid format: 'tree' array missing");
+                    throw new Error('Μη έγκυρη μορφή αρχείου: λείπει το πεδίο tree.');
                 }
 
-                await importSyllabus(
-                    json.name + ' (Imported)',
-                    json.type || 'PERSONAL',
-                    json.tree,
-                    'default-user-id' // would come from context
+                importSyllabusLocal(
+                    {
+                        name: `${json.name} (Εισαγωγή)`,
+                        type: json.type || 'PERSONAL',
+                        description: json.description || null,
+                        tree: json.tree
+                    },
+                    user?.id || 'local-user-1'
                 );
 
-                alert('Syllabus imported successfully!');
+                toast('Η ύλη εισήχθη με επιτυχία.', 'success');
                 loadSyllabuses();
             } catch (err) {
                 console.error(err);
-                alert('Failed to import: ' + (err as Error).message);
+                toast(`Αποτυχία εισαγωγής: ${(err as Error).message}`, 'error');
             }
         };
         reader.readAsText(file);
-        // Reset input
         event.target.value = '';
     };
 
     const handleDelete = async (id: string, name: string) => {
-        if (!confirm(`Είστε σίγουροι ότι θέλετε να διαγράψετε την ύλη "${name}";\nΘα διαγραφούν ΟΛΑ τα περιεχόμενα της.`)) return;
+        if (!confirm(`Διαγραφή της ύλης "${name}" και όλων των περιεχομένων της;`)) return;
 
         try {
-            await deleteSyllabus(id);
+            deleteSyllabusLocal(id);
             setSyllabuses(syllabuses.filter(s => s.id !== id));
+            toast('Η ύλη διαγράφηκε.', 'success');
         } catch (err) {
-            alert('Failed to delete syllabus');
+            toast('Αποτυχία διαγραφής ύλης.', 'error');
         }
     };
 
@@ -114,132 +122,199 @@ const SyllabusManager: React.FC = () => {
         if (!editingId || !editName.trim()) return;
         setIsSubmitting(true);
         try {
-            await updateSyllabus(editingId, editName, editType);
-
+            const syllabus = getAllSyllabusesLocal().find(s => s.id === editingId);
+            if (syllabus) {
+                const updated = { ...syllabus, name: editName.trim(), type: editType, updatedAt: new Date().toISOString() };
+                saveSyllabusLocal(updated);
+            }
             setSyllabuses(syllabuses.map(s =>
                 s.id === editingId
-                    ? { ...s, name: editName, type: editType }
+                    ? { ...s, name: editName.trim(), type: editType, updatedAt: new Date().toISOString() }
                     : s
             ));
             setEditingId(null);
+            toast('Οι αλλαγές αποθηκεύτηκαν.', 'success');
         } catch (err) {
-            alert('Failed to update syllabus');
+            toast('Αποτυχία ενημέρωσης ύλης.', 'error');
         } finally {
             setIsSubmitting(false);
         }
     };
 
     return (
-        <div className="p-8 max-w-5xl mx-auto space-y-8">
-            <header className="flex items-center justify-between">
+        <div className="p-4 sm:p-8 max-w-5xl mx-auto space-y-6">
+            <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                    <h1 className="text-3xl font-bold tracking-tight">Διαχείριση Ύλης</h1>
-                    <p className="text-muted-foreground mt-1">
-                        Δημιουργήστε και επεξεργαστείτε τα προγράμματα σπουδών.
+                    <h1 className="text-3xl font-medium tracking-tight">Διαχείριση Ύλης</h1>
+                    <p className="text-muted-foreground mt-1 text-sm">
+                        Δημιουργήστε, οργανώστε και εξαγάγετε προγράμματα σπουδών.
                     </p>
                 </div>
-                <div className="flex gap-2">
-                    <input
-                        type="file"
-                        ref={fileInputRef}
-                        onChange={handleFileChange}
-                        className="hidden"
-                        accept=".json"
-                    />
-                    <Button variant="outline" onClick={handleImportClick} className="gap-2">
-                        <Upload className="w-4 h-4" /> Import JSON
-                    </Button>
-                    <Button onClick={() => navigate('/curriculum/new')} className="gap-2">
-                        <Plus className="w-4 h-4" /> Νέα Ύλη
-                    </Button>
-                </div>
+                {activeTab === 'syllabuses' && (
+                    <div className="flex flex-wrap gap-2">
+                        <input
+                            type="file"
+                            ref={fileInputRef}
+                            onChange={handleFileChange}
+                            className="hidden"
+                            accept=".json"
+                            aria-label="Επιλογή αρχείου JSON ύλης"
+                        />
+                        <Button type="button" variant="outline" onClick={handleImportClick} className="gap-2">
+                            <Upload className="w-4 h-4" aria-hidden="true" /> Εισαγωγή JSON
+                        </Button>
+                        <Button type="button" variant="outline" onClick={() => navigate('/curriculum/import')} className="gap-2">
+                            <FileText className="w-4 h-4" aria-hidden="true" /> Εισαγωγή από αρχείο
+                        </Button>
+                        <Button type="button" onClick={() => navigate('/curriculum/new')} className="gap-2">
+                            <Plus className="w-4 h-4" aria-hidden="true" /> Νέα ύλη
+                        </Button>
+                    </div>
+                )}
             </header>
 
-            {loading ? (
+            {/* Tab bar */}
+            <div className="flex border-b border-border" role="tablist" aria-label="Ενότητες διαχείρισης ύλης">
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'syllabuses'}
+                    onClick={() => setActiveTab('syllabuses')}
+                    className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
+                        activeTab === 'syllabuses'
+                            ? 'border-primary text-primary'
+                            : 'border-transparent text-muted-foreground hover:text-foreground'
+                    }`}
+                >
+                    <BookOpen className="w-4 h-4" aria-hidden="true" />
+                    Προγράμματα Ύλης
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'tags'}
+                    onClick={() => setActiveTab('tags')}
+                    className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
+                        activeTab === 'tags'
+                            ? 'border-primary text-primary'
+                            : 'border-transparent text-muted-foreground hover:text-foreground'
+                    }`}
+                >
+                    <Tag className="w-4 h-4" aria-hidden="true" />
+                    Ετικέτες (Tags)
+                </button>
+            </div>
+
+            {activeTab === 'tags' ? (
+                <TagManager
+                    onViewInBank={(tag) => navigate(`/exercise-bank?tag=${encodeURIComponent(tag)}`)}
+                />
+            ) : loading ? (
                 <div className="flex justify-center p-12">
-                    <Loader2 className="w-8 h-8 animate-spin text-primary" />
+                    <Loader2 className="w-4 h-4 animate-spin text-primary" aria-label="Φόρτωση" />
                 </div>
             ) : (
                 <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
                     {syllabuses.map(syllabus => (
-                        <Card key={syllabus.id} className="group relative hover:shadow-md transition-shadow">
+                        <Card key={syllabus.id} className="group relative border-border hover:border-primary/40 transition-colors">
                             <CardHeader className="pb-3">
-                                <div className="flex justify-between items-start">
+                                <div className="flex justify-between items-start gap-2">
                                     <Badge variant={syllabus.type === 'ORGANIZATION' ? 'secondary' : 'outline'}>
-                                        {syllabus.type === 'ORGANIZATION' ? 'Οργανισμός' : 'Προσωπικό'}
+                                        {syllabus.type === 'ORGANIZATION' ? 'Οργανισμού' : 'Προσωπική'}
                                     </Badge>
-                                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleExport(syllabus)} title="Export JSON">
-                                            <Download className="w-4 h-4 text-muted-foreground" />
+                                    <div className="flex gap-1 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity">
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            className="h-8 w-8"
+                                            onClick={() => handleExport(syllabus)}
+                                            aria-label={`Εξαγωγή ύλης ${syllabus.name} σε JSON`}
+                                            title="Εξαγωγή JSON"
+                                        >
+                                            <Download className="w-4 h-4 text-muted-foreground" aria-hidden="true" />
                                         </Button>
-                                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => startEdit(syllabus)}>
-                                            <Edit2 className="w-4 h-4 text-muted-foreground" />
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            className="h-8 w-8"
+                                            onClick={() => startEdit(syllabus)}
+                                            aria-label={`Επεξεργασία ύλης ${syllabus.name}`}
+                                            title="Επεξεργασία"
+                                        >
+                                            <Edit2 className="w-4 h-4 text-muted-foreground" aria-hidden="true" />
                                         </Button>
-                                        <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-destructive/10 hover:text-destructive" onClick={() => handleDelete(syllabus.id, syllabus.name)}>
-                                            <Trash2 className="w-4 h-4" />
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            className="h-8 w-8 hover:bg-destructive/10 hover:text-destructive"
+                                            onClick={() => handleDelete(syllabus.id, syllabus.name)}
+                                            aria-label={`Διαγραφή ύλης ${syllabus.name}`}
+                                            title="Διαγραφή"
+                                        >
+                                            <Trash2 className="w-4 h-4" aria-hidden="true" />
                                         </Button>
                                     </div>
                                 </div>
-                                <CardTitle className="mt-2 line-clamp-2" title={syllabus.name}>
+                                <CardTitle className="mt-2 line-clamp-2 text-base" title={syllabus.name}>
                                     {syllabus.name}
                                 </CardTitle>
                             </CardHeader>
                             <CardContent>
                                 <div className="text-sm text-muted-foreground mb-4">
-                                    {/* Placeholder stats */}
                                     <div className="flex items-center gap-2">
-                                        <BookOpen className="w-4 h-4" />
+                                        <BookOpen className="w-4 h-4" aria-hidden="true" />
                                         <span>{new Date(syllabus.createdAt).toLocaleDateString('el-GR')}</span>
                                     </div>
                                 </div>
-                                <Button className="w-full" variant="secondary" onClick={() => navigate(`/curriculum/editor?id=${syllabus.id}`)}>
-                                    Επεξεργασία Περιεχομένου
+                                <Button type="button" className="w-full" variant="secondary" onClick={() => navigate(`/curriculum/editor?id=${syllabus.id}`)}>
+                                    Επεξεργασία περιεχομένου
                                 </Button>
                             </CardContent>
                         </Card>
                     ))}
 
-                    {/* Add New Card equivalent */}
                     <button
+                        type="button"
                         onClick={() => navigate('/curriculum/new')}
-                        className="flex flex-col items-center justify-center gap-4 border-2 border-dashed border-border rounded-xl p-6 hover:bg-secondary/20 transition-colors h-full min-h-[200px]"
+                        className="flex flex-col items-center justify-center gap-4 border-2 border-dashed border-border rounded-lg p-6 hover:bg-secondary/30 hover:border-primary/40 transition-colors h-full min-h-[200px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                         <div className="w-12 h-12 rounded-full bg-secondary flex items-center justify-center">
-                            <Plus className="w-6 h-6 text-muted-foreground" />
+                            <Plus className="w-4 h-4 text-muted-foreground" aria-hidden="true" />
                         </div>
-                        <span className="font-medium text-muted-foreground">Δημιουργία Νέας Ύλης</span>
+                        <span className="font-medium text-muted-foreground">Δημιουργία νέας ύλης</span>
                     </button>
                 </div>
             )}
 
-            {/* Edit Dialog */}
             <Dialog open={!!editingId} onOpenChange={(open) => !open && setEditingId(null)}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Επεξεργασία Ύλης</DialogTitle>
+                        <DialogTitle>Επεξεργασία ύλης</DialogTitle>
                     </DialogHeader>
                     <div className="grid gap-4 py-4">
                         <div className="grid gap-2">
-                            <Label htmlFor="name">Όνομα</Label>
-                            <Input id="name" value={editName} onChange={(e) => setEditName(e.target.value)} />
+                            <Label htmlFor="syllabus-edit-name">Όνομα</Label>
+                            <Input id="syllabus-edit-name" value={editName} onChange={(e) => setEditName(e.target.value)} />
                         </div>
                         <div className="grid gap-2">
-                            <Label htmlFor="type">Τύπος</Label>
-                            <select
-                                id="type"
-                                className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                            <Label htmlFor="syllabus-edit-type">Τύπος</Label>
+                            <Select
+                                id="syllabus-edit-type"
                                 value={editType}
-                                onChange={(e) => setEditType(e.target.value as any)}
+                                onChange={(e) => setEditType(e.target.value as 'PERSONAL' | 'ORGANIZATION')}
                             >
                                 <option value="PERSONAL">Προσωπική</option>
                                 <option value="ORGANIZATION">Οργανισμού</option>
-                            </select>
+                            </Select>
                         </div>
                     </div>
                     <DialogFooter>
-                        <Button variant="outline" onClick={() => setEditingId(null)}>Ακύρωση</Button>
-                        <Button onClick={handleSaveEdit} disabled={isSubmitting}>
-                            {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        <Button type="button" variant="outline" onClick={() => setEditingId(null)}>Ακύρωση</Button>
+                        <Button type="button" onClick={handleSaveEdit} disabled={isSubmitting || !editName.trim()}>
+                            {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
                             Αποθήκευση
                         </Button>
                     </DialogFooter>

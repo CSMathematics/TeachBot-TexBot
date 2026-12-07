@@ -1,9 +1,11 @@
-import React, { useState, Suspense } from 'react';
+import React, { Suspense } from 'react';
 import { HashRouter as Router, Routes, Route } from 'react-router-dom';
 import { SettingsProvider } from './contexts/SettingsContext';
+import { UserProvider } from './contexts/UserContext';
 import { ToastProvider } from './components/Toast';
-import Sidebar from './components/Sidebar';
 import { Loader2 } from 'lucide-react';
+
+const MainLayout = React.lazy(() => import('./components/layouts/MainLayout'));
 
 // Lazy-loaded pages for route-level code splitting
 const Dashboard = React.lazy(() => import('./pages/Dashboard'));
@@ -20,6 +22,7 @@ const ExerciseCreator = React.lazy(() => import('./pages/ExerciseCreator'));
 const ExerciseBank = React.lazy(() => import('./pages/ExerciseBank'));
 const DocumentBuilder = React.lazy(() => import('./pages/DocumentBuilder'));
 const SyllabusNew = React.lazy(() => import('./pages/SyllabusNew'));
+const SyllabusImport = React.lazy(() => import('./pages/SyllabusImport'));
 const PresentationCreator = React.lazy(() => import('./pages/PresentationCreator'));
 const FigureWizard = React.lazy(() => import('./pages/FigureWizard'));
 const TableArchitect = React.lazy(() => import('./pages/TableArchitect'));
@@ -36,18 +39,14 @@ const PageLoader = () => (
 );
 
 function App() {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-
   return (
-    <SettingsProvider>
-      <ToastProvider>
-        <Router>
-          <div className="flex h-screen bg-background text-foreground overflow-hidden selection:bg-primary/20 selection:text-primary">
-            <div className="fixed inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-indigo-100/50 via-white to-white dark:from-background dark:via-background dark:to-background pointer-events-none" />
-            <Sidebar collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(!sidebarCollapsed)} />
-            <main className="flex-1 overflow-y-auto">
-              <Suspense fallback={<PageLoader />}>
-                <Routes>
+    <UserProvider>
+      <SettingsProvider>
+        <ToastProvider>
+          <Router>
+            <Suspense fallback={<PageLoader />}>
+              <Routes>
+                <Route element={<MainLayout />}>
                   <Route path="/" element={<Dashboard />} />
                   <Route path="/agents" element={<AgentHub />} />
                   <Route path="/create" element={<ExamGenerator />} />
@@ -56,6 +55,7 @@ function App() {
                   <Route path="/exercise-bank" element={<ExerciseBank />} />
                   <Route path="/library" element={<Library />} />
                   <Route path="/curriculum/new" element={<SyllabusNew />} />
+                  <Route path="/curriculum/import" element={<SyllabusImport />} />
                   <Route path="/curriculum/editor" element={<Curriculum />} />
                   <Route path="/curriculum" element={<SyllabusManager />} />
                   <Route path="/flowchart" element={<FlowchartGenerator />} />
@@ -73,13 +73,13 @@ function App() {
                   </Route>
 
                   <Route path="/settings" element={<Settings />} />
-                </Routes>
-              </Suspense>
-            </main>
-          </div>
-        </Router>
-      </ToastProvider>
-    </SettingsProvider>
+                </Route>
+              </Routes>
+            </Suspense>
+          </Router>
+        </ToastProvider>
+      </SettingsProvider>
+    </UserProvider>
   );
 }
 

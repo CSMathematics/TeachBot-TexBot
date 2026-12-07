@@ -12,14 +12,16 @@ class Config:
     # API Keys
     GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY", "").strip() or None
     OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip() or None
+    NVIDIA_API_KEY = os.getenv("NVIDIA_API_KEY", "").strip() or None
 
     # Model Preferences (User requested high-end)
     # Fallback to standard robust models if specific versions aren't valid API slugs yet
-    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash") 
+    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash") 
     OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o")
+    NVIDIA_MODEL = os.getenv("NVIDIA_MODEL", "nvidia/nemotron-3-ultra-550b-a55b")
 
     # Global Settings
-    DEFAULT_PROVIDER = os.getenv("LLM_PROVIDER", "gemini") # 'gemini' or 'openai' or 'mock'
+    DEFAULT_PROVIDER = os.getenv("LLM_PROVIDER", "gemini") # 'gemini' or 'openai' or 'nvidia' or 'mock'
     Temperature = 0.7
     MaxOutputTokens = 8192
 
@@ -28,5 +30,7 @@ class Config:
         if Config.DEFAULT_PROVIDER == "gemini" and Config.GOOGLE_API_KEY:
             return True
         if Config.DEFAULT_PROVIDER == "openai" and Config.OPENAI_API_KEY:
+            return True
+        if Config.DEFAULT_PROVIDER == "nvidia" and Config.NVIDIA_API_KEY:
             return True
         return False

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { generateExam, listAvailableModels, getPrerequisiteSuggestion } from './geminiService';
+import { generateExam, generateExercises, listAvailableModels, getPrerequisiteSuggestion } from './geminiService';
 import * as agentApi from './agentApiService';
 
 // Mock the GoogleGenAI class locally
@@ -15,7 +15,8 @@ vi.mock('@google/genai', () => ({
 // Partially mock agentApiService
 vi.mock('./agentApiService', () => ({
     checkBackendHealth: vi.fn(),
-    apiGenerateExam: vi.fn()
+    apiGenerateExam: vi.fn(),
+    apiGenerateExercises: vi.fn()
 }));
 
 // Mock global fetch for listAvailableModels
@@ -54,7 +55,9 @@ describe('geminiService', () => {
 
             const exam = await generateExam(dummyParams);
             expect(agentApi.checkBackendHealth).toHaveBeenCalled();
-            expect(agentApi.apiGenerateExam).toHaveBeenCalledWith(dummyParams);
+            expect(agentApi.apiGenerateExam).toHaveBeenCalledWith(
+                expect.objectContaining(dummyParams)
+            );
             expect(exam).toEqual(backendApiResponse);
             expect(mockGenerateContent).not.toHaveBeenCalled();
         });
@@ -119,8 +122,8 @@ describe('geminiService', () => {
         it('should return fallback list on fetch failure', async () => {
             fetchMock.mockRejectedValueOnce(new Error('Fetch failed'));
             const models = await listAvailableModels();
-            expect(models).toContain('gemini-1.5-flash');
-            expect(models).toContain('gemini-1.5-pro');
+            expect(models).toContain('gemini-2.5-flash');
+            expect(models).toContain('gemini-2.5-pro');
         });
     });
 
@@ -138,6 +141,79 @@ describe('geminiService', () => {
         it('should throw an error if model generation fails completely', async () => {
             mockGenerateContent.mockRejectedValueOnce(new Error('Quota exceeded'));
             await expect(getPrerequisiteSuggestion('Limits', 'Chapter')).rejects.toThrow('Quota exceeded');
+        });
+    });
+
+    describe('provider selection (OpenRouter)', () => {
+        const setOpenrouter = (extra: Record<string, unknown> = {}) => {
+            localStorage.setItem('edutex-settings', JSON.stringify({
+                provider: 'openrouter',
+                openrouterApiKey: 'sk-or-test',
+                openrouterModel: 'anthropic/claude-3.5-sonnet',
+                ...extra,
+            }));
+        };
+
+        const openrouterResponse = (content: string) => ({
+            ok: true,
+            json: async () => ({ choices: [{ message: { content } }] }),
+        });
+
+        it('generateExam calls OpenRouter directly and skips the backend', async () => {
+            setOpenrouter();
+            fetchMock.mockResolvedValueOnce(openrouterResponse(JSON.stringify({
+                title: 'OpenRouter Exam', questions: [],
+            })));
+
+            const exam = await generateExam({ topic: 'Algebra', gradeLevel: 'Β Λυκείου', difficulty: 3, questionCount: 2, includeSolutions: true });
+
+            expect(agentApi.checkBackendHealth).not.toHaveBeenCalled();
+            expect(mockGenerateContent).not.toHaveBeenCalled();
+            expect(fetchMock).toHaveBeenCalledWith(
+                'https://openrouter.ai/api/v1/chat/completions',
+                expect.objectContaining({ method: 'POST' })
+            );
+            const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+            expect(body.model).toBe('anthropic/claude-3.5-sonnet');
+            expect(exam.title).toBe('OpenRouter Exam');
+        });
+
+        it('generateExercises calls OpenRouter when selected', async () => {
+            setOpenrouter();
+            fetchMock.mockResolvedValueOnce(openrouterResponse(JSON.stringify({
+                exercises: [{ latex: 'Solve $x=1$.', solution: 'x=1', metadata: { difficulty: 'easy' } }],
+            })));
+
+            const result = await generateExercises({ topic: 'Algebra', difficulty: 'easy', count: 1 });
+
+            expect(agentApi.checkBackendHealth).not.toHaveBeenCalled();
+            expect(result.count).toBe(1);
+            expect(result.exercises[0].latex).toBe('Solve $x=1$.');
+        });
+
+        it('getPrerequisiteSuggestion calls OpenRouter when selected', async () => {
+            setOpenrouter();
+            fetchMock.mockResolvedValueOnce(openrouterResponse('Όρια, Συνέχεια'));
+
+            const result = await getPrerequisiteSuggestion('Παράγωγος', 'Ενότητα');
+            expect(result).toBe('Όρια, Συνέχεια');
+            expect(mockGenerateContent).not.toHaveBeenCalled();
+        });
+
+        it('throws a clear error when the OpenRouter key is missing', async () => {
+            setOpenrouter({ openrouterApiKey: '' });
+            await expect(generateExercises({ topic: 'Algebra', difficulty: 'easy', count: 1 }))
+                .rejects.toThrow(/OpenRouter API key/);
+        });
+
+        it('generateExercises uses the backend when provider is gemini (default)', async () => {
+            vi.mocked(agentApi.checkBackendHealth).mockResolvedValueOnce(true);
+            vi.mocked(agentApi.apiGenerateExercises).mockResolvedValueOnce({ exercises: [], count: 0 });
+
+            await generateExercises({ topic: 'Algebra', difficulty: 'easy', count: 1 });
+
+            expect(agentApi.apiGenerateExercises).toHaveBeenCalled();
+            expect(fetchMock).not.toHaveBeenCalledWith('https://openrouter.ai/api/v1/chat/completions', expect.anything());
         });
     });
 });

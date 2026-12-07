@@ -4,12 +4,16 @@ import {
     DifficultyCalibrationParams, FlowchartParams, PrerequisiteParams,
     MultiMethodParams, PanhellenicParams, DocumentParams,
     FigureParams, TableParams, PresentationParams, FixParams,
-    ExerciseResult, LatexResult, AgentResponse
+    ExerciseResult, FlowchartData, LatexResult, AgentResponse
 } from '../types';
 
 export interface PgfplotsParams {
     description: string;
     type?: string;
+    /** Provider override for this specific request (used for per-page model selection) */
+    provider?: 'gemini' | 'openrouter' | 'nvidia';
+    /** Model override for this specific request */
+    model?: string;
 }
 
 // ─── Config ─────────────────────────────────────────────────────────
@@ -38,11 +42,52 @@ function getGeminiKey(): string | undefined {
     return undefined;
 }
 
+function getNvidiaKey(): string | undefined {
+    try {
+        const saved = localStorage.getItem('edutex-settings');
+        if (saved) {
+            const settings = JSON.parse(saved);
+            return settings.nvidiaApiKey;
+        }
+    } catch { /* ignore */ }
+    return undefined;
+}
+
+function getProvider(): string | undefined {
+    try {
+        const saved = localStorage.getItem('edutex-settings');
+        if (saved) {
+            const settings = JSON.parse(saved);
+            return settings.provider;
+        }
+    } catch { /* ignore */ }
+    return undefined;
+}
+
 async function apiCall<T>(endpoint: string, body: unknown): Promise<T> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    const apiKey = getGeminiKey();
-    if (apiKey) {
-        headers['X-Gemini-API-Key'] = apiKey;
+    
+    // Get provider from settings or body
+    const provider = (body as any)?.provider || getProvider() || 'gemini';
+    const model = (body as any)?.model; // Optional model override
+    
+    if (provider === 'nvidia') {
+        const nvidiaKey = getNvidiaKey();
+        if (nvidiaKey) {
+            headers['X-Nvidia-API-Key'] = nvidiaKey;
+        }
+    } else {
+        const geminiKey = getGeminiKey();
+        if (geminiKey) {
+            headers['X-Gemini-API-Key'] = geminiKey;
+        }
+    }
+    
+    if (provider) {
+        headers['X-Provider'] = provider;
+    }
+    if (model) {
+        headers['X-Model'] = model;
     }
 
     const response = await fetch(`${getApiBase()}${endpoint}`, {
@@ -93,10 +138,11 @@ export async function fetchAgentCatalog(): Promise<AgentInfo[]> {
 
 // ─── Education Agent Calls ──────────────────────────────────────────
 
-export async function apiGenerateExam(params: GenerationParams): Promise<Exam> {
+export async function apiGenerateExam(params: GenerationParams, model?: string): Promise<Exam> {
     console.log('[AgentApiService] Sending request to /api/generate-exam', params);
     try {
-        const result = await apiCall<Exam>('/api/generate-exam', params);
+        const body = model ? { ...params, model } : params;
+        const result = await apiCall<Exam>('/api/generate-exam', body);
         console.log('[AgentApiService] Raw response from /api/generate-exam:', result);
         return result;
     } catch (error) {
@@ -105,8 +151,9 @@ export async function apiGenerateExam(params: GenerationParams): Promise<Exam> {
     }
 }
 
-export async function apiGenerateExercises(params: ExerciseParams): Promise<{ exercises: ExerciseResult[]; count: number }> {
-    return apiCall('/api/generate-exercises', params);
+export async function apiGenerateExercises(params: ExerciseParams, model?: string): Promise<{ exercises: ExerciseResult[]; count: number }> {
+    const body = model ? { ...params, model } : params;
+    return apiCall('/api/generate-exercises', body);
 }
 
 export async function apiGenerateSolutions(params: SolutionParams): Promise<{ solution_latex: string }> {
@@ -133,8 +180,8 @@ export async function apiGenerateRubric(params: RubricParams): Promise<{ rubric:
     return apiCall('/api/generate-rubric', { exercise: params.exam });
 }
 
-export async function apiGenerateFlowchart(params: FlowchartParams): Promise<Record<string, unknown>> {
-    return apiCall('/api/generate-flowchart', params);
+export async function apiGenerateFlowchart(params: FlowchartParams): Promise<FlowchartData> {
+    return apiCall<FlowchartData>('/api/generate-flowchart', params);
 }
 
 export async function apiCheckPrerequisites(params: PrerequisiteParams): Promise<Record<string, unknown>> {
@@ -154,6 +201,10 @@ export async function apiFormatPanhellenic(params: PanhellenicParams): Promise<R
 export interface BibliographyParams {
     entries: string;
     style?: string;
+    /** Provider override for this specific request (used for per-page model selection) */
+    provider?: 'gemini' | 'openrouter' | 'nvidia';
+    /** Model override for this specific request */
+    model?: string;
 }
 
 export async function apiBuildDocument(params: DocumentParams): Promise<LatexResult> {
@@ -188,4 +239,27 @@ export async function apiGenerateBibliography(params: BibliographyParams): Promi
 
 export async function apiOrchestrate(prompt: string): Promise<{ detected_domain: string; available_agents: string[] }> {
     return apiCall('/api/orchestrate', { prompt });
+}
+
+// ─── Mindmap Generator ──────────────────────────────────────────────
+
+export interface MindmapParams {
+    topic: string;
+    depth?: number;
+    /** Provider override for this specific request (used for per-page model selection) */
+    provider?: 'gemini' | 'openrouter' | 'nvidia';
+    /** Model override for this specific request */
+    model?: string;
+}
+
+export interface MindmapNode {
+    id: string;
+    label: string;
+    children?: MindmapNode[];
+    x?: number;
+    y?: number;
+}
+
+export async function apiGenerateMindmap(params: MindmapParams): Promise<{ nodes: MindmapNode[]; edges: { source: string; target: string }[] }> {
+    return apiCall('/api/generate-mindmap', params);
 }

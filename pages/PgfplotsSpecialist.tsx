@@ -3,76 +3,108 @@ import { Button, Input, Select, Label } from '../components/ui';
 import { LineChart, Wand2, RefreshCw } from 'lucide-react';
 import { apiGeneratePgfplots } from '../services/agentApiService';
 import { DocStudioContainer } from '../components/doc-studio/DocStudioContainer';
+import { useSettings } from '../contexts/SettingsContext';
+import { ModelSelector, getTaskTypeFromPath } from '../components/ui/ModelSelector';
+import { ModelConfig } from '../lib/modelConfig';
+import { useToast } from '../components/Toast';
 
 const PgfplotsWizard: React.FC = () => {
+    const { getEffectiveModelConfig } = useSettings();
+    const { toast } = useToast();
+
+    const modelConfig = getEffectiveModelConfig('/studio/pgfplots');
+    const modelOverride: ModelConfig = {
+        provider: modelConfig.provider,
+        model: modelConfig.model,
+    };
+
     const [loading, setLoading] = useState(false);
     const [description, setDescription] = useState('');
     const [plotType, setPlotType] = useState('2d');
     const [generatedCode, setGeneratedCode] = useState<string | null>(null);
 
     const handleGenerate = async () => {
-        if (!description) return;
+        if (!description.trim()) return;
         setLoading(true);
         try {
-            const res = await apiGeneratePgfplots({ description, type: plotType });
+            const res = await apiGeneratePgfplots({
+                description,
+                type: plotType,
+                model: modelOverride.model,
+                provider: modelOverride.provider,
+            });
             setGeneratedCode(res.latex);
+            toast('Το γράφημα PGFPlots δημιουργήθηκε.', 'success');
         } catch (error) {
             console.error(error);
-            alert("Failed to generate PGFPlots figure");
+            toast('Αποτυχία δημιουργίας γραφήματος PGFPlots.', 'error');
         } finally {
             setLoading(false);
         }
     };
 
     const configPanel = (
-        <div className="space-y-6">
+        <div className="space-y-5">
             <div className="space-y-1">
-                <h3 className="font-medium text-sm text-muted-foreground uppercase tracking-wider">Plot Settings</h3>
-                <p className="text-xs text-muted-foreground">Configure your PGFPlots data visualization.</p>
+                <h3 className="font-medium text-xs text-muted-foreground ">Ρυθμίσεις γραφήματος</h3>
+                <p className="text-xs text-muted-foreground">Επιλέξτε τύπο και περιγράψτε τη συνάρτηση ή τα δεδομένα.</p>
             </div>
 
             <div className="space-y-4">
                 <div className="space-y-2">
-                    <Label>Plot Type</Label>
-                    <Select value={plotType} onChange={(e) => setPlotType(e.target.value)}>
-                        <option value="2d">2D Function / Line Plot</option>
-                        <option value="3d">3D Surface Plot</option>
-                        <option value="bar">Bar Chart</option>
-                        <option value="scatter">Scatter Plot</option>
-                        <option value="heatmap">Heatmap / Contour</option>
+                    <Label htmlFor="pgf-plot-type">Τύπος γραφήματος</Label>
+                    <Select id="pgf-plot-type" value={plotType} onChange={(e) => setPlotType(e.target.value)}>
+                        <option value="2d">Καμπύλη / Συνάρτηση 2D</option>
+                        <option value="3d">Επιφάνεια 3D</option>
+                        <option value="bar">Ραβδόγραμμα</option>
+                        <option value="scatter">Διάγραμμα διασποράς</option>
+                        <option value="heatmap">Χάρτης θερμότητας / Ισοϋψείς</option>
                     </Select>
                 </div>
 
                 <div className="space-y-2">
-                    <Label>Description / Function</Label>
+                    <Label htmlFor="pgf-description">Περιγραφή / Συνάρτηση</Label>
                     <Input
+                        id="pgf-description"
                         value={description}
                         onChange={(e) => setDescription(e.target.value)}
                         placeholder={
-                            plotType === '2d' ? "e.g. Parabola y = x^2 - 4" :
-                                plotType === '3d' ? "e.g. z = sin(x) * cos(y)" :
-                                    plotType === 'bar' ? "e.g. Sales per quarter (Q1: 10, Q2: 15...)" :
-                                        "e.g. Describe your data or function..."
+                            plotType === '2d' ? 'π.χ. Παραβολή y = x^2 - 4 στο [-3, 3]' :
+                                plotType === '3d' ? 'π.χ. z = sin(x) * cos(y)' :
+                                    plotType === 'bar' ? 'π.χ. Τιμές ανά κατηγορία (Α: 10, Β: 15...)' :
+                                        'Περιγράψτε τα δεδομένα ή τη συνάρτηση...'
                         }
                     />
                 </div>
-
-                <Button onClick={handleGenerate} disabled={loading || !description} className="w-full">
-                    {loading ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
-                    Generate PGFPlots
-                </Button>
             </div>
         </div>
     );
 
+    const configFooter = (
+        <Button type="button" onClick={handleGenerate} disabled={loading || !description.trim()} className="w-full">
+            {loading ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" /> : <Wand2 className="mr-2 h-4 w-4" aria-hidden="true" />}
+            {loading ? 'Δημιουργία...' : 'Δημιουργία PGFPlots'}
+        </Button>
+    );
+
+    const actions = (
+        <ModelSelector
+            pagePath="/studio/pgfplots"
+            taskType={getTaskTypeFromPath('/studio/pgfplots')}
+            compact={true}
+        />
+    );
+
     return (
         <DocStudioContainer
-            title="PGFPlots Specialist"
+            title="Γραφήματα PGFPlots"
             icon={LineChart}
             iconColor="text-teal-500"
             iconBgColor="bg-teal-500/10"
             configPanel={configPanel}
+            configFooter={configFooter}
             injectedCode={generatedCode}
+            actions={actions}
         />
     );
 };

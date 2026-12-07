@@ -93,10 +93,10 @@ export const SYMBOLS_DB: Record<SymbolCategory, SymbolEntry[]> = {
 };
 
 export const CATEGORY_LABELS: Record<SymbolCategory, string> = {
-    greek: 'Greek Letters',
-    operators: 'Operators',
-    relations: 'Relations',
-    arrows: 'Arrows',
-    delimiters: 'Delimiters',
-    misc: 'Miscellaneous',
+    greek: 'Ελληνικά γράμματα',
+    operators: 'Τελεστές',
+    relations: 'Σχέσεις',
+    arrows: 'Βέλη',
+    delimiters: 'Οριοθέτες',
+    misc: 'Διάφορα',
 };

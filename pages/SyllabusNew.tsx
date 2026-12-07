@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
-import { Card, CardContent } from '../components/ui';
-import { Layers, Plus, Save } from 'lucide-react';
+import { Card, CardContent, Button, Input, Label, Select } from '../components/ui';
+import { ArrowLeft, Save } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { createSyllabus } from '../services/syllabusService';
+import { saveSyllabus } from '../services/syllabusStorage';
+import { useUser } from '../contexts/UserContext';
+import { cn } from '../lib/utils';
 
 const SyllabusNew: React.FC = () => {
     const navigate = useNavigate();
+    const { user } = useUser();
     const [name, setName] = useState('');
     const [type, setType] = useState<'PERSONAL' | 'ORGANIZATION'>('PERSONAL');
     const [gradeLevel, setGradeLevel] = useState("Γ' Λυκείου");
@@ -18,58 +21,70 @@ const SyllabusNew: React.FC = () => {
         setLoading(true);
 
         try {
-            // Fetch default user ID
-            const userRes = await fetch('http://localhost:3001/api/user/default');
-            const user = await userRes.json();
+            if (!user?.id) throw new Error('Δεν βρέθηκε ενεργός χρήστης.');
 
-            if (!user.id) throw new Error("Could not find default user");
+            const newSyllabus = {
+                id: crypto.randomUUID(),
+                name: name.trim(),
+                type,
+                gradeLevel,
+                description: null,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+                ownerId: user.id,
+                orgId: type === 'ORGANIZATION' ? user.id : null,
+            };
 
-            await createSyllabus(name, type, user.id, gradeLevel);
-            navigate('/curriculum'); // Redirect back to list
+            saveSyllabus(newSyllabus);
+            navigate('/curriculum');
         } catch (err) {
             console.error(err);
-            setError('Failed to create syllabus. Server might think user does not exist.');
+            setError(`Αποτυχία δημιουργίας ύλης: ${(err as Error).message}`);
         } finally {
             setLoading(false);
         }
     };
 
     return (
-        <div className="p-8 max-w-2xl mx-auto space-y-8">
+        <div className="p-4 sm:p-8 max-w-2xl mx-auto space-y-6">
             <header>
-                <button onClick={() => navigate('/curriculum')} className="text-sm text-muted-foreground hover:text-primary mb-2">
-                    ← Πίσω στην Ύλη
-                </button>
-                <h1 className="text-3xl font-bold tracking-tight">Δημιουργία Νέας Ύλης</h1>
-                <p className="text-muted-foreground mt-1">
-                    Ξεκινήστε μια νέα δομή μαθημάτων από το μηδέν.
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => navigate('/curriculum')}
+                    className="gap-1.5 -ml-2 mb-2 text-muted-foreground"
+                >
+                    <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                    Πίσω στη διαχείριση ύλης
+                </Button>
+                <h1 className="text-3xl font-medium tracking-tight">Δημιουργία νέας ύλης</h1>
+                <p className="text-muted-foreground mt-1 text-sm">
+                    Ορίστε όνομα, βαθμίδα και δικαιώματα πρόσβασης για το νέο πρόγραμμα σπουδών.
                 </p>
             </header>
 
             <Card>
                 <CardContent className="p-6">
                     <form onSubmit={handleSubmit} className="space-y-6">
-
-                        {/* Name */}
                         <div className="space-y-2">
-                            <label className="text-sm font-medium">Όνομα Ύλης</label>
-                            <input
+                            <Label htmlFor="syllabus-name">Όνομα ύλης</Label>
+                            <Input
+                                id="syllabus-name"
                                 type="text"
                                 value={name}
                                 onChange={e => setName(e.target.value)}
                                 placeholder="π.χ. Μαθηματικά Γ' Λυκείου 2025"
-                                className="w-full px-3 py-2 rounded-md border border-border bg-background focus:ring-2 focus:ring-primary/20 outline-none"
                                 required
                             />
                         </div>
 
-                        {/* Grade Level */}
                         <div className="space-y-2">
-                            <label className="text-sm font-medium">Βαθμίδα / Τάξη</label>
-                            <select
+                            <Label htmlFor="syllabus-grade">Βαθμίδα / Τάξη</Label>
+                            <Select
+                                id="syllabus-grade"
                                 value={gradeLevel}
                                 onChange={e => setGradeLevel(e.target.value)}
-                                className="w-full px-3 py-2 rounded-md border border-border bg-background focus:ring-2 focus:ring-primary/20 outline-none text-sm"
                             >
                                 <option>Α' Γυμνασίου</option>
                                 <option>Β' Γυμνασίου</option>
@@ -77,37 +92,42 @@ const SyllabusNew: React.FC = () => {
                                 <option>Α' Λυκείου</option>
                                 <option>Β' Λυκείου</option>
                                 <option>Γ' Λυκείου</option>
-                            </select>
+                            </Select>
                             <p className="text-xs text-muted-foreground">
                                 Καθορίζει τη δυσκολία και το ύφος του παραγόμενου περιεχομένου.
                             </p>
                         </div>
 
-                        {/* Type */}
                         <div className="space-y-2">
-                            <label className="text-sm font-medium">Τύπος</label>
-                            <div className="grid grid-cols-2 gap-4">
+                            <span className="text-sm font-medium block">Τύπος</span>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <button
                                     type="button"
+                                    aria-pressed={type === 'PERSONAL'}
                                     onClick={() => setType('PERSONAL')}
-                                    className={`p-4 rounded-lg border-2 text-left transition-all ${type === 'PERSONAL'
-                                        ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
-                                        : 'border-border hover:border-primary/30'
-                                        }`}
+                                    className={cn(
+                                        'p-4 rounded-lg border text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                        type === 'PERSONAL'
+                                            ? 'border-primary bg-primary/10'
+                                            : 'border-border hover:border-primary/40'
+                                    )}
                                 >
-                                    <div className="font-semibold mb-1">Προσωπική</div>
-                                    <div className="text-xs text-muted-foreground">Μόνο για εσάς</div>
+                                    <div className="font-medium text-sm mb-1">Προσωπική</div>
+                                    <div className="text-xs text-muted-foreground">Μόνο για τον λογαριασμό σας</div>
                                 </button>
                                 <button
                                     type="button"
+                                    aria-pressed={type === 'ORGANIZATION'}
                                     onClick={() => setType('ORGANIZATION')}
-                                    className={`p-4 rounded-lg border-2 text-left transition-all ${type === 'ORGANIZATION'
-                                        ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
-                                        : 'border-border hover:border-primary/30'
-                                        }`}
+                                    className={cn(
+                                        'p-4 rounded-lg border text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                        type === 'ORGANIZATION'
+                                            ? 'border-primary bg-primary/10'
+                                            : 'border-border hover:border-primary/40'
+                                    )}
                                 >
-                                    <div className="font-semibold mb-1">Οργανισμού</div>
-                                    <div className="text-xs text-muted-foreground">Κοινόχρηστη</div>
+                                    <div className="font-medium text-sm mb-1">Οργανισμού</div>
+                                    <div className="text-xs text-muted-foreground">Κοινόχρηστη στον οργανισμό</div>
                                 </button>
                             </div>
                         </div>
@@ -118,21 +138,16 @@ const SyllabusNew: React.FC = () => {
                             </div>
                         )}
 
-                        <div className="pt-4">
-                            <button
+                        <div className="pt-2">
+                            <Button
                                 type="submit"
                                 disabled={loading || !name.trim()}
-                                className="w-full py-2.5 px-4 bg-primary text-primary-foreground rounded-md font-medium hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                                className="w-full gap-2"
                             >
-                                {loading ? 'Δημιουργία...' : (
-                                    <>
-                                        <Save className="w-4 h-4" />
-                                        Δημιουργία Ύλης
-                                    </>
-                                )}
-                            </button>
+                                <Save className="w-4 h-4" aria-hidden="true" />
+                                {loading ? 'Δημιουργία...' : 'Δημιουργία ύλης'}
+                            </Button>
                         </div>
-
                     </form>
                 </CardContent>
             </Card>

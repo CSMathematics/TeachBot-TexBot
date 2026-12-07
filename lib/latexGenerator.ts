@@ -84,8 +84,9 @@ export const generateLatexFromExam = (
     let solutionsAppendix = '';
     if (solutionsMode === 'separate') {
         const solutionsList = (exam.questions || [])
-            .filter(q => q.solution)
-            .map((q, i) => `\\paragraph{Θέμα ${i + 1}} ${q.solution}`)
+            .map((q, i) => ({ q, num: i + 1 }))
+            .filter(({ q }) => q.solution)
+            .map(({ q, num }) => `\\paragraph{Θέμα ${num}} ${q.solution}`)
             .join('\n\n');
 
         if (solutionsList) {

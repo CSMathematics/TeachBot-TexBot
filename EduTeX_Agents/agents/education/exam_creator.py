@@ -70,6 +70,8 @@ class ExamCreator:
         template_style: str = "scientific",
         maincolor: str = "#1285cc",
         api_key: Optional[str] = None,
+        provider: Optional[str] = None,
+        model: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Creates a full exam with 'num_questions' on 'topic' using LLM.
@@ -94,7 +96,7 @@ class ExamCreator:
         from core.llm import LLMService
         from core.workflow_loader import load_workflow
         from core.skill_loader import load_skill
-        llm = LLMService(api_key=api_key)
+        llm = LLMService(provider=provider, api_key=api_key, model=model)
 
         # Load Workflow Specification
         workflow_spec = load_workflow("exam")
@@ -137,7 +139,7 @@ class ExamCreator:
         user_prompt = f"Generate {num_questions} {difficulty} exercises for {topic}."
 
         try:
-            result = llm.generate_json(user_prompt, system_instruction=system_prompt)
+            result = llm.generate_json(user_prompt, system_instruction=system_prompt, model=model)
             exercises = result.get("exercises", [])
             
             # Additional check: If LLM returns empty list (e.g. safety filter or error)

@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { Select, Label } from './ui';
 import { SyllabusFieldNode, SyllabusChapterNode, SyllabusSectionNode, SyllabusParagraphNode } from '../types';
+import { getAllSyllabuses, getSyllabusTree } from '../services/syllabusStorage';
 import { ChevronRight, ChevronDown, Check, Minus } from 'lucide-react';
 import { cn } from '../lib/utils';
 
@@ -65,27 +66,34 @@ function getCheckState(childIds: string[], selected: Set<string>): CheckState {
 const TreeCheckbox: React.FC<{
     state: CheckState;
     onChange: () => void;
+    label: string;
     className?: string;
-}> = ({ state, onChange, className }) => (
+    compact?: boolean;
+}> = ({ state, onChange, label, className, compact = false }) => (
     <button
         type="button"
         onClick={(e) => { e.stopPropagation(); onChange(); }}
+        role="checkbox"
+        aria-label={label}
+        aria-checked={state === 'some' ? 'mixed' : state === 'all'}
         className={cn(
-            "w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors",
+            compact ? "min-h-6 min-w-6" : "min-h-8 min-w-8",
+            "rounded border flex items-center justify-center shrink-0 transition-colors",
             state === 'all' ? "bg-primary border-primary text-primary-foreground" :
                 state === 'some' ? "bg-primary/50 border-primary text-primary-foreground" :
                     "border-border hover:border-primary/50 bg-background",
             className
         )}
     >
-        {state === 'all' && <Check className="w-3 h-3" />}
-        {state === 'some' && <Minus className="w-3 h-3" />}
+        {state === 'all' && <Check className={compact ? "w-2 h-2" : "w-4 h-4"} />}
+        {state === 'some' && <Minus className={compact ? "w-2 h-2" : "w-4 h-4"} />}
     </button>
 );
 
 // ─── Main Component ─────────────────────────────────────────────────
 
 const TopicSelector: React.FC<TopicSelectorProps> = ({ value, onChange, onGradeLevelChange, onSelectedIdsChange, className, compact = false }) => {
+    const instanceId = React.useId();
     const [syllabuses, setSyllabuses] = useState<{ id: string, name: string, gradeLevel?: string }[]>([]);
     const [tree, setTree] = useState<SyllabusFieldNode[]>([]);
     const [loading, setLoading] = useState(true);
@@ -111,13 +119,11 @@ const TopicSelector: React.FC<TopicSelectorProps> = ({ value, onChange, onGradeL
     const [expandedChapters, setExpandedChapters] = useState<Set<string>>(new Set());
     const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
 
-    // Load syllabuses
+    // Load syllabuses from local storage (the app's source of truth)
     useEffect(() => {
-        const load = async () => {
+        const load = () => {
             try {
-                const { fetchAllSyllabuses } = await import('../services/syllabusService');
-                const list = await fetchAllSyllabuses();
-                setSyllabuses(list);
+                setSyllabuses(getAllSyllabuses());
             } catch (err) {
                 console.error("TopicSelector failed to load syllabuses:", err);
             } finally {
@@ -125,21 +131,20 @@ const TopicSelector: React.FC<TopicSelectorProps> = ({ value, onChange, onGradeL
             }
         };
         load();
+        // Stay in sync when syllabuses are created/renamed/deleted elsewhere
+        window.addEventListener('syllabus-updated', load);
+        return () => window.removeEventListener('syllabus-updated', load);
     }, []);
 
     // Load tree when syllabus changes
     useEffect(() => {
         if (!selectedSyllabusId) { setTree([]); return; }
-        const loadTree = async () => {
-            try {
-                const { fetchSyllabusTree } = await import('../services/syllabusService');
-                const data = await fetchSyllabusTree(selectedSyllabusId);
-                setTree(data);
-            } catch (err) {
-                console.error("Failed to load tree:", err);
-            }
-        };
-        loadTree();
+        try {
+            setTree(getSyllabusTree(selectedSyllabusId) as SyllabusFieldNode[]);
+        } catch (err) {
+            console.error("Failed to load tree:", err);
+            setTree([]);
+        }
     }, [selectedSyllabusId]);
 
     // Active field
@@ -188,7 +193,7 @@ const TopicSelector: React.FC<TopicSelectorProps> = ({ value, onChange, onGradeL
     // Sync topic string to parent
     useEffect(() => {
         const topicStr = buildTopicString();
-        if (topicStr && value !== topicStr) {
+        if (value !== topicStr) {
             onChangeRef.current(topicStr);
         }
     }, [buildTopicString, value]);
@@ -236,8 +241,9 @@ const TopicSelector: React.FC<TopicSelectorProps> = ({ value, onChange, onGradeL
             <div className={compact ? 'grid gap-2' : 'grid gap-3'}>
                 {/* Syllabus Select */}
                 <div>
-                    <Label className={cn('text-muted-foreground mb-1 block', compact ? 'text-[10px]' : 'text-xs')}>Πρόγραμμα Σπουδών</Label>
+                    <Label htmlFor={`${instanceId}-syllabus`} className="text-xs text-muted-foreground mb-1 block">Πρόγραμμα Σπουδών</Label>
                     <Select
+                        id={`${instanceId}-syllabus`}
                         value={selectedSyllabusId}
                         onChange={(e) => {
                             setSelectedSyllabusId(e.target.value);
@@ -259,8 +265,9 @@ const TopicSelector: React.FC<TopicSelectorProps> = ({ value, onChange, onGradeL
 
                 {/* Field Select */}
                 <div>
-                    <Label className={cn('text-muted-foreground mb-1 block', compact ? 'text-[10px]' : 'text-xs')}>Πεδίο</Label>
+                    <Label htmlFor={`${instanceId}-field`} className="text-xs text-muted-foreground mb-1 block">Πεδίο</Label>
                     <Select
+                        id={`${instanceId}-field`}
                         value={selectedFieldId}
                         onChange={(e) => {
                             setSelectedFieldId(e.target.value);
@@ -302,7 +309,7 @@ const TopicSelector: React.FC<TopicSelectorProps> = ({ value, onChange, onGradeL
                                         setExpandedSections(allSectionIds);
                                     }
                                 }}
-                                className="text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors"
+                                className={cn("px-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors", compact ? "min-h-8" : "min-h-11")}
                             >
                                 {activeField.chapters.every(c => expandedChapters.has(c.Id)) ? 'Σύμπτυξη' : 'Ανάπτυξη'}
                             </button>
@@ -310,7 +317,7 @@ const TopicSelector: React.FC<TopicSelectorProps> = ({ value, onChange, onGradeL
                             <button
                                 type="button"
                                 onClick={toggleSelectAll}
-                                className="text-[11px] font-medium text-primary hover:text-primary/80 transition-colors"
+                                className={cn("px-2 text-sm font-medium text-primary hover:text-primary/80 transition-colors", compact ? "min-h-8" : "min-h-11")}
                             >
                                 {totalSelected > 0 ? 'Αποεπιλογή Όλων' : 'Επιλογή Όλων'}
                             </button>
@@ -327,7 +334,7 @@ const TopicSelector: React.FC<TopicSelectorProps> = ({ value, onChange, onGradeL
                             return (
                                 <div key={chapter.Id} className="border-b border-border/50 last:border-0">
                                     {/* Chapter row */}
-                                    <div className="flex items-center gap-2 px-3 py-2 hover:bg-secondary/20 transition-colors">
+                                    <div className={cn("flex items-center gap-2 px-3 hover:bg-secondary/20 transition-colors", compact ? "py-1.5" : "py-2")}>
                                         <button
                                             type="button"
                                             onClick={() => setExpandedChapters(prev => {
@@ -335,19 +342,25 @@ const TopicSelector: React.FC<TopicSelectorProps> = ({ value, onChange, onGradeL
                                                 next.has(chapter.Id) ? next.delete(chapter.Id) : next.add(chapter.Id);
                                                 return next;
                                             })}
-                                            className="p-0.5 rounded hover:bg-secondary text-muted-foreground"
+                                            aria-label={`${isExpanded ? 'Σύμπτυξη' : 'Ανάπτυξη'} κεφαλαίου ${chapter.Name}`}
+                                            aria-expanded={isExpanded}
+                                            className={cn("min-w-11 rounded hover:bg-secondary text-muted-foreground flex items-center justify-center", compact ? "min-h-8" : "min-h-11")}
                                         >
                                             {isExpanded
-                                                ? <ChevronDown className="w-3.5 h-3.5" />
-                                                : <ChevronRight className="w-3.5 h-3.5" />
+                                                ? <ChevronDown className="w-4 h-4" />
+                                                : <ChevronRight className="w-4 h-4" />
                                             }
                                         </button>
                                         <TreeCheckbox
+                                            label={`Επιλογή κεφαλαίου ${chapter.Name}`}
                                             state={chapterState}
                                             onChange={() => toggleIds(chapterIds)}
+                                            compact={compact}
                                         />
-                                        <span
-                                            className="text-sm font-medium flex-1 cursor-pointer"
+                                        <button
+                                            type="button"
+                                            aria-expanded={isExpanded}
+                                            className={cn("text-left text-sm font-medium flex-1", compact ? "min-h-8" : "min-h-11")}
                                             onClick={() => setExpandedChapters(prev => {
                                                 const next = new Set(prev);
                                                 next.has(chapter.Id) ? next.delete(chapter.Id) : next.add(chapter.Id);
@@ -355,7 +368,7 @@ const TopicSelector: React.FC<TopicSelectorProps> = ({ value, onChange, onGradeL
                                             })}
                                         >
                                             {chapter.Name}
-                                        </span>
+                                        </button>
                                         <span className="text-[10px] text-muted-foreground">
                                             {chapter.sections.length} εν.
                                         </span>
@@ -370,7 +383,7 @@ const TopicSelector: React.FC<TopicSelectorProps> = ({ value, onChange, onGradeL
 
                                         return (
                                             <div key={section.Id}>
-                                                <div className="flex items-center gap-2 pl-8 pr-3 py-1.5 hover:bg-secondary/20 transition-colors">
+                                                <div className={cn("flex items-center gap-2 pl-8 pr-3 hover:bg-secondary/20 transition-colors", compact ? "py-1" : "py-1.5")}>
                                                     {hasParagraphs ? (
                                                         <button
                                                             type="button"
@@ -379,22 +392,29 @@ const TopicSelector: React.FC<TopicSelectorProps> = ({ value, onChange, onGradeL
                                                                 next.has(section.Id) ? next.delete(section.Id) : next.add(section.Id);
                                                                 return next;
                                                             })}
-                                                            className="p-0.5 rounded hover:bg-secondary text-muted-foreground"
+                                                            aria-label={`${isSectionExpanded ? 'Σύμπτυξη' : 'Ανάπτυξη'} ενότητας ${section.Name}`}
+                                                            aria-expanded={isSectionExpanded}
+                                                            className={cn("min-w-11 rounded hover:bg-secondary text-muted-foreground flex items-center justify-center", compact ? "min-h-8" : "min-h-11")}
                                                         >
                                                             {isSectionExpanded
-                                                                ? <ChevronDown className="w-3 h-3" />
-                                                                : <ChevronRight className="w-3 h-3" />
+                                                                ? <ChevronDown className="w-4 h-4" />
+                                                                : <ChevronRight className="w-4 h-4" />
                                                             }
                                                         </button>
                                                     ) : (
                                                         <div className="w-4" />
                                                     )}
                                                     <TreeCheckbox
+                                                        label={`Επιλογή ενότητας ${section.Name}`}
                                                         state={sectionState}
                                                         onChange={() => toggleIds(sectionIds)}
+                                                        compact={compact}
                                                     />
-                                                    <span
-                                                        className="text-sm flex-1 cursor-pointer text-foreground/80"
+                                                    <button
+                                                        type="button"
+                                                        aria-expanded={hasParagraphs ? isSectionExpanded : undefined}
+                                                        disabled={!hasParagraphs}
+                                                        className={cn("text-left text-sm flex-1 text-foreground/80 disabled:cursor-default", compact ? "min-h-8" : "min-h-11")}
                                                         onClick={() => hasParagraphs && setExpandedSections(prev => {
                                                             const next = new Set(prev);
                                                             next.has(section.Id) ? next.delete(section.Id) : next.add(section.Id);
@@ -402,7 +422,7 @@ const TopicSelector: React.FC<TopicSelectorProps> = ({ value, onChange, onGradeL
                                                         })}
                                                     >
                                                         {section.Name}
-                                                    </span>
+                                                    </button>
                                                     {hasParagraphs && (
                                                         <span className="text-[10px] text-muted-foreground">
                                                             {section.paragraphs!.length} παρ.
@@ -414,18 +434,20 @@ const TopicSelector: React.FC<TopicSelectorProps> = ({ value, onChange, onGradeL
                                                 {isSectionExpanded && section.paragraphs?.map(paragraph => (
                                                     <div
                                                         key={paragraph.Id}
-                                                        className="flex items-center gap-2 pl-14 pr-3 py-1 hover:bg-secondary/20 transition-colors"
+                                                        className={cn("flex items-center gap-2 pl-14 pr-3 hover:bg-secondary/20 transition-colors", compact ? "py-0.5" : "py-1")}
                                                     >
                                                         <TreeCheckbox
+                                                            label={`Επιλογή παραγράφου ${paragraph.Name}`}
                                                             state={selected.has(paragraph.Id) ? 'all' : 'none'}
                                                             onChange={() => toggleIds([paragraph.Id])}
+                                                            compact={compact}
                                                         />
                                                         <span className="text-xs text-foreground/70 flex-1">
                                                             {paragraph.Name}
                                                         </span>
                                                         {paragraph.contentType && (
                                                             <span className={cn(
-                                                                "text-[9px] px-1 py-0.5 rounded border uppercase",
+                                                                "text-[10px] px-1 py-0.5 rounded border ",
                                                                 paragraph.contentType === 'METHODOLOGY'
                                                                     ? "border-amber-200 text-amber-600 bg-amber-50/50"
                                                                     : "border-blue-200 text-blue-600 bg-blue-50/50"
@@ -451,9 +473,9 @@ const TopicSelector: React.FC<TopicSelectorProps> = ({ value, onChange, onGradeL
 
                     {/* Summary bar */}
                     {totalSelected > 0 && (
-                        <div className="px-3 py-2 bg-primary/5 border-t border-border flex items-center gap-3 text-xs">
+                        <div className={cn("px-3 bg-primary/5 border-t border-border flex items-center gap-3 text-xs", compact ? "py-1.5" : "py-2")}>
                             <div className="flex items-center gap-1.5 text-primary font-medium">
-                                <Check className="w-3.5 h-3.5" />
+                                <Check className="w-4 h-4" />
                                 Επιλεγμένα:
                             </div>
                             <div className="flex gap-3 text-muted-foreground">

@@ -87,6 +87,8 @@ class GenerationRequest(BaseModel):
     style: Optional[str] = "standard"
     templateStyle: Optional[str] = "scientific"
     mainColor: Optional[str] = "#1285cc"
+    provider: Optional[str] = "gemini"  # gemini, openrouter, nvidia
+    model: Optional[str] = None  # Optional model override (e.g. mistralai/mistral-large)
 
 class QuestionResponse(BaseModel):
     id: str
@@ -114,6 +116,7 @@ class ExerciseRequest(BaseModel):
     topic: str
     difficulty: str = "medium"
     count: int = 3
+    provider: Optional[str] = "gemini"
 
 class ExerciseResponse(BaseModel):
     exercises: List[Dict[str, Any]]
@@ -122,6 +125,7 @@ class ExerciseResponse(BaseModel):
 # Solution
 class SolutionRequest(BaseModel):
     exercise: Dict[str, Any]
+    provider: Optional[str] = "gemini"
 
 class SolutionResponse(BaseModel):
     solution_latex: str
@@ -130,6 +134,7 @@ class SolutionResponse(BaseModel):
 class VariantRequest(BaseModel):
     exercise: Dict[str, Any]
     count: int = 2
+    provider: Optional[str] = "gemini"
 
 class VariantResponse(BaseModel):
     variations: List[Dict[str, Any]]
@@ -138,6 +143,7 @@ class VariantResponse(BaseModel):
 # Hints
 class HintRequest(BaseModel):
     exercise: Dict[str, Any]
+    provider: Optional[str] = "gemini"
 
 class HintResponse(BaseModel):
     hints: List[str]
@@ -146,6 +152,7 @@ class HintResponse(BaseModel):
 # Pitfalls
 class PitfallRequest(BaseModel):
     exercise: Dict[str, Any]
+    provider: Optional[str] = "gemini"
 
 class PitfallResponse(BaseModel):
     pitfalls: List[Dict[str, Any]]
@@ -154,6 +161,7 @@ class PitfallResponse(BaseModel):
 # Rubric
 class RubricRequest(BaseModel):
     exercise: Dict[str, Any]
+    provider: Optional[str] = "gemini"
 
 class RubricResponse(BaseModel):
     rubric: List[Dict[str, Any]]
@@ -163,6 +171,7 @@ class RubricResponse(BaseModel):
 class CalibrationRequest(BaseModel):
     exercises: List[Dict[str, Any]]
     target_difficulty: str = "medium"
+    provider: Optional[str] = "gemini"
 
 class CalibrationResponse(BaseModel):
     total: int
@@ -173,20 +182,24 @@ class CalibrationResponse(BaseModel):
 class PrerequisiteRequest(BaseModel):
     topic: str
     gradeLevel: Optional[str] = None
+    provider: Optional[str] = "gemini"
 
 # Flowchart
 class FlowchartRequest(BaseModel):
     topic: str
     method: Optional[str] = None
+    provider: Optional[str] = "gemini"
 
 # Multi-Method
 class MultiMethodRequest(BaseModel):
     exercise: Dict[str, Any]
+    provider: Optional[str] = "gemini"
 
 # Panhellenic
 class PanhellenicRequest(BaseModel):
     topic: str
     year: Optional[int] = None
+    provider: Optional[str] = "gemini"
 
 # Document
 class DocumentRequest(BaseModel):
@@ -194,21 +207,25 @@ class DocumentRequest(BaseModel):
     title: str
     content: Optional[str] = None
     language: Optional[str] = "el"
+    provider: Optional[str] = "gemini"
 
 # Figure
 class FigureRequest(BaseModel):
     description: str
+    provider: Optional[str] = "gemini"
 
 # PGFPlots
 class PgfplotsRequest(BaseModel):
     description: str
     type: Optional[str] = "2d"
+    provider: Optional[str] = "gemini"
 
 # Table
 class TableRequest(BaseModel):
     data: List[List[str]]
     headers: List[str]
     style: Optional[str] = "booktabs"
+    provider: Optional[str] = "gemini"
 
 # Presentation
 class PresentationRequest(BaseModel):
@@ -216,11 +233,13 @@ class PresentationRequest(BaseModel):
     slideCount: int = 5
     topic: str
     theme: Optional[str] = None
+    provider: Optional[str] = "gemini"
 
 # Fix
 class FixRequest(BaseModel):
     latexCode: str
     errorMessage: Optional[str] = None
+    provider: Optional[str] = "gemini"
 
 # Generic LaTeX response
 class LaTeXResponse(BaseModel):
@@ -278,14 +297,37 @@ def list_agents():
 # ── Education Endpoints ──────────────────────────────────────────────
 
 @app.post("/api/generate-exam", response_model=ExamResponse)
-async def generate_exam(request: GenerationRequest, x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key")):
+def generate_exam(
+    request: GenerationRequest, 
+    x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key"),
+    x_nvidia_api_key: Optional[str] = Header(None, alias="X-Nvidia-API-Key"),
+    x_provider: Optional[str] = Header(None, alias="X-Provider"),
+    x_model: Optional[str] = Header(None, alias="X-Model")
+):
     """Multi-agent exam generation pipeline."""
     require_agent(ExamCreator, "ExamCreator")  # type: ignore
-    print(f"API: Exam request for '{request.topic}' ({request.questionCount} Qs)")
+    
+    # Determine provider: request body > header > default
+    provider = request.provider or x_provider or "gemini"
+    model = request.model or x_model
+    print(f"API: Exam request for '{request.topic}' ({request.questionCount} Qs) provider={provider} model={model}")
 
     creator = ExamCreator()
-    diff_map = {1: "easy", 2: "easy", 3: "medium", 4: "hard", 5: "hard"}
-    agent_difficulty = diff_map.get(request.difficulty, "medium")
+    # Frontend sends difficulty as 0-100; accept also legacy 1-5 scale
+    d = request.difficulty
+    if d <= 5:
+        diff_map = {1: "easy", 2: "easy", 3: "medium", 4: "hard", 5: "hard"}
+        agent_difficulty = diff_map.get(d, "medium")
+        difficulty_pct = d * 20
+    else:
+        agent_difficulty = "easy" if d <= 33 else ("hard" if d > 66 else "medium")
+        difficulty_pct = d
+
+    # Select API key based on provider
+    if provider == "nvidia":
+        api_key = x_nvidia_api_key
+    else:
+        api_key = x_gemini_api_key  # default to gemini for now (openrouter uses gemini key too)
 
     try:
         result = creator.create_exam(
@@ -294,7 +336,9 @@ async def generate_exam(request: GenerationRequest, x_gemini_api_key: Optional[s
             difficulty=agent_difficulty,
             template_style=request.templateStyle,
             maincolor=request.mainColor,
-            api_key=x_gemini_api_key
+            api_key=api_key,
+            provider=provider,
+            model=model,
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Agent error: {str(e)}")
@@ -328,7 +372,7 @@ async def generate_exam(request: GenerationRequest, x_gemini_api_key: Optional[s
         "subject": "Mathematics",
         "gradeLevel": request.gradeLevel,
         "durationMinutes": request.questionCount * 15,
-        "difficulty": request.difficulty * 20,
+        "difficulty": difficulty_pct,
         "questions": questions_out,
         "createdAt": datetime.now().isoformat(),
         "calibration": result.get("calibration"),
@@ -343,6 +387,8 @@ class ExerciseRequest(BaseModel):
     difficulty: str = "medium"
     count: int = 3
     mistakes: Optional[List[str]] = None
+    provider: Optional[str] = "gemini"
+    model: Optional[str] = None
 
 class ExerciseResponse(BaseModel):
     exercises: List[Dict[str, Any]]
@@ -352,15 +398,39 @@ class ExerciseResponse(BaseModel):
 
 
 @app.post("/api/generate-exercises", response_model=ExerciseResponse)
-async def generate_exercises(request: ExerciseRequest, x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key")):
+def generate_exercises(
+    request: ExerciseRequest, 
+    x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key"),
+    x_nvidia_api_key: Optional[str] = Header(None, alias="X-Nvidia-API-Key"),
+    x_provider: Optional[str] = Header(None, alias="X-Provider"),
+    x_model: Optional[str] = Header(None, alias="X-Model")
+):
     """Generate standalone exercises."""
     require_agent(ExerciseGenerator, "ExerciseGenerator")  # type: ignore
+    
+    # Determine provider: request body > header > default
+    provider = request.provider or x_provider or "gemini"
+    model = request.model or x_model
+    
+    # Select API key based on provider
+    if provider == "nvidia":
+        api_key = x_nvidia_api_key
+    else:
+        api_key = x_gemini_api_key
+    
     generator = ExerciseGenerator()
 
     exercises = []
     try:
         for _ in range(request.count):
-            ex = generator.generate(request.topic, request.difficulty, mistakes=request.mistakes, api_key=x_gemini_api_key)
+            ex = generator.generate(
+                request.topic,
+                request.difficulty,
+                mistakes=request.mistakes,
+                api_key=api_key,
+                provider=provider,
+                model=model,
+            )
             exercises.append(ex)
     except Exception as e:
         raise HTTPException(status_code=503, detail=f"Exercise generation failed: {str(e)}")
@@ -369,89 +439,239 @@ async def generate_exercises(request: ExerciseRequest, x_gemini_api_key: Optiona
 
 
 @app.post("/api/generate-solutions", response_model=SolutionResponse)
-async def generate_solutions(request: SolutionRequest):
+def generate_solutions(
+    request: SolutionRequest,
+    x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key"),
+    x_nvidia_api_key: Optional[str] = Header(None, alias="X-Nvidia-API-Key"),
+    x_provider: Optional[str] = Header(None, alias="X-Provider")
+):
     """Generate step-by-step solution."""
     require_agent(SolutionWriter, "SolutionWriter")  # type: ignore
+    
+    # Determine provider: request body > header > default
+    provider = request.provider or x_provider or "gemini"
+    
+    # Select API key based on provider
+    if provider == "nvidia":
+        api_key = x_nvidia_api_key
+    else:
+        api_key = x_gemini_api_key  # default to gemini for now (openrouter uses gemini key too)
+    
     writer = SolutionWriter()
-    result = writer.solve(request.exercise)
+    result = writer.solve(request.exercise, api_key=api_key)
     return SolutionResponse(solution_latex=result.get("solution_latex", ""))  # type: ignore
 
 
 @app.post("/api/generate-variants", response_model=VariantResponse)
-async def generate_variants(request: VariantRequest):
+def generate_variants(
+    request: VariantRequest,
+    x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key"),
+    x_nvidia_api_key: Optional[str] = Header(None, alias="X-Nvidia-API-Key"),
+    x_provider: Optional[str] = Header(None, alias="X-Provider")
+):
     """Generate isomorphic variations of an exercise."""
     require_agent(IsomorphicGenerator, "IsomorphicGenerator")  # type: ignore
+    
+    # Determine provider: request body > header > default
+    provider = request.provider or x_provider or "gemini"
+    
+    # Select API key based on provider
+    if provider == "nvidia":
+        api_key = x_nvidia_api_key
+    else:
+        api_key = x_gemini_api_key
+    
     iso = IsomorphicGenerator()
-    variations = iso.generate_variations(request.exercise, request.count)
+    variations = iso.generate_variations(request.exercise, request.count, api_key=api_key)
     return VariantResponse(variations=variations, count=len(variations))  # type: ignore
 
 
 @app.post("/api/calibrate-difficulty", response_model=CalibrationResponse)
-async def calibrate_difficulty(request: CalibrationRequest):
+def calibrate_difficulty(
+    request: CalibrationRequest,
+    x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key"),
+    x_nvidia_api_key: Optional[str] = Header(None, alias="X-Nvidia-API-Key"),
+    x_provider: Optional[str] = Header(None, alias="X-Provider")
+):
     """Calibrate exam difficulty distribution."""
     require_agent(DifficultyCalibrator, "DifficultyCalibrator")  # type: ignore
+    
+    # Determine provider: request body > header > default
+    provider = request.provider or x_provider or "gemini"
+    
+    # Select API key based on provider
+    if provider == "nvidia":
+        api_key = x_nvidia_api_key
+    else:
+        api_key = x_gemini_api_key
+    
     calibrator = DifficultyCalibrator()
-    report = calibrator.calibrate_exam(request.exercises, request.target_difficulty)
+    report = calibrator.calibrate_exam(request.exercises, request.target_difficulty, api_key=api_key)
     return CalibrationResponse(**report)  # type: ignore
 
 
 @app.post("/api/generate-hints", response_model=HintResponse)
-async def generate_hints(request: HintRequest):
+def generate_hints(
+    request: HintRequest,
+    x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key"),
+    x_nvidia_api_key: Optional[str] = Header(None, alias="X-Nvidia-API-Key"),
+    x_provider: Optional[str] = Header(None, alias="X-Provider")
+):
     """Generate progressive hints."""
     require_agent(HintGenerator, "HintGenerator")  # type: ignore
+    
+    # Determine provider: request body > header > default
+    provider = request.provider or x_provider or "gemini"
+    
+    # Select API key based on provider
+    if provider == "nvidia":
+        api_key = x_nvidia_api_key
+    else:
+        api_key = x_gemini_api_key
+    
     gen = HintGenerator()
-    result = gen.generate_hints(request.exercise)
+    result = gen.generate_hints(request.exercise, api_key=api_key)
     return HintResponse(**result)  # type: ignore
 
 
 @app.post("/api/detect-pitfalls", response_model=PitfallResponse)
-async def detect_pitfalls(request: PitfallRequest):
+def detect_pitfalls(
+    request: PitfallRequest,
+    x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key"),
+    x_nvidia_api_key: Optional[str] = Header(None, alias="X-Nvidia-API-Key"),
+    x_provider: Optional[str] = Header(None, alias="X-Provider")
+):
     """Detect common student mistakes."""
     require_agent(PitfallDetector, "PitfallDetector")  # type: ignore
+    
+    # Determine provider: request body > header > default
+    provider = request.provider or x_provider or "gemini"
+    
+    # Select API key based on provider
+    if provider == "nvidia":
+        api_key = x_nvidia_api_key
+    else:
+        api_key = x_gemini_api_key
+    
     detector = PitfallDetector()
-    result = detector.detect_pitfalls(request.exercise)
+    result = detector.detect_pitfalls(request.exercise, api_key=api_key)
     return PitfallResponse(**result)  # type: ignore
 
 
 @app.post("/api/generate-rubric", response_model=RubricResponse)
-async def generate_rubric(request: RubricRequest):
+def generate_rubric(
+    request: RubricRequest,
+    x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key"),
+    x_nvidia_api_key: Optional[str] = Header(None, alias="X-Nvidia-API-Key"),
+    x_provider: Optional[str] = Header(None, alias="X-Provider")
+):
     """Generate grading rubric."""
     require_agent(RubricDesigner, "RubricDesigner")  # type: ignore
+    
+    # Determine provider: request body > header > default
+    provider = request.provider or x_provider or "gemini"
+    
+    # Select API key based on provider
+    if provider == "nvidia":
+        api_key = x_nvidia_api_key
+    else:
+        api_key = x_gemini_api_key
+    
     designer = RubricDesigner()
-    result = designer.create_rubric(request.exercise)
+    result = designer.create_rubric(request.exercise, api_key=api_key)
     return RubricResponse(**result)  # type: ignore
 
 
 @app.post("/api/generate-flowchart")
-async def generate_flowchart(request: FlowchartRequest):
+def generate_flowchart(
+    request: FlowchartRequest,
+    x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key"),
+    x_nvidia_api_key: Optional[str] = Header(None, alias="X-Nvidia-API-Key"),
+    x_provider: Optional[str] = Header(None, alias="X-Provider")
+):
     """Generate solution flowchart."""
     require_agent(FlowchartGenerator, "FlowchartGenerator")  # type: ignore
+    
+    # Determine provider: request body > header > default
+    provider = request.provider or x_provider or "gemini"
+    
+    # Select API key based on provider
+    if provider == "nvidia":
+        api_key = x_nvidia_api_key
+    else:
+        api_key = x_gemini_api_key
+    
     gen = FlowchartGenerator()
-    return gen.generate_flowchart(request.topic, request.method)
+    return gen.generate_flowchart(request.topic, request.method, api_key=api_key)
 
 
 @app.post("/api/check-prerequisites")
-async def check_prerequisites(request: PrerequisiteRequest):
+def check_prerequisites(
+    request: PrerequisiteRequest,
+    x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key"),
+    x_nvidia_api_key: Optional[str] = Header(None, alias="X-Nvidia-API-Key"),
+    x_provider: Optional[str] = Header(None, alias="X-Provider")
+):
     """Check topic prerequisites."""
     require_agent(PrerequisiteChecker, "PrerequisiteChecker")  # type: ignore
+    
+    # Determine provider: request body > header > default
+    provider = request.provider or x_provider or "gemini"
+    
+    # Select API key based on provider
+    if provider == "nvidia":
+        api_key = x_nvidia_api_key
+    else:
+        api_key = x_gemini_api_key
+    
     checker = PrerequisiteChecker()
-    return checker.check(request.topic)
+    return checker.check(request.topic, api_key=api_key)
 
 
 @app.post("/api/multi-method-solve")
-async def multi_method_solve(request: MultiMethodRequest):
+def multi_method_solve(
+    request: MultiMethodRequest,
+    x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key"),
+    x_nvidia_api_key: Optional[str] = Header(None, alias="X-Nvidia-API-Key"),
+    x_provider: Optional[str] = Header(None, alias="X-Provider")
+):
     """Solve exercise using multiple methods."""
     require_agent(MultiMethodSolver, "MultiMethodSolver")  # type: ignore
+    
+    # Determine provider: request body > header > default
+    provider = request.provider or x_provider or "gemini"
+    
+    # Select API key based on provider
+    if provider == "nvidia":
+        api_key = x_nvidia_api_key
+    else:
+        api_key = x_gemini_api_key
+    
     solver = MultiMethodSolver()
-    return solver.solve(request.exercise)
+    return solver.solve(request.exercise, api_key=api_key)
 
 
 @app.post("/api/format-panhellenic")
-async def format_panhellenic(request: PanhellenicRequest):
+def format_panhellenic(
+    request: PanhellenicRequest,
+    x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key"),
+    x_nvidia_api_key: Optional[str] = Header(None, alias="X-Nvidia-API-Key"),
+    x_provider: Optional[str] = Header(None, alias="X-Provider")
+):
     """Format in Panhellenic exam style."""
     require_agent(PanhellenicFormatter, "PanhellenicFormatter")  # type: ignore
+    
+    # Determine provider: request body > header > default
+    provider = request.provider or x_provider or "gemini"
+    
+    # Select API key based on provider
+    if provider == "nvidia":
+        api_key = x_nvidia_api_key
+    else:
+        api_key = x_gemini_api_key
+    
     formatter = PanhellenicFormatter()
-    return formatter.format(request.topic)
+    return formatter.format(request.topic, api_key=api_key)
 
 
 # ── Document Endpoints ───────────────────────────────────────────────
@@ -459,55 +679,145 @@ async def format_panhellenic(request: PanhellenicRequest):
 # ── Document Endpoints ───────────────────────────────────────────────
 
 @app.post("/api/build-document", response_model=LaTeXResponse)
-async def build_document(request: DocumentRequest, x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key")):
+def build_document(
+    request: DocumentRequest,
+    x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key"),
+    x_nvidia_api_key: Optional[str] = Header(None, alias="X-Nvidia-API-Key"),
+    x_provider: Optional[str] = Header(None, alias="X-Provider")
+):
     """Build a LaTeX document."""
     require_agent(DocumentBuilder, "DocumentBuilder")  # type: ignore
-    builder = DocumentBuilder(api_key=x_gemini_api_key)
+    
+    # Determine provider: request body > header > default
+    provider = request.provider or x_provider or "gemini"
+    
+    # Select API key based on provider
+    if provider == "nvidia":
+        api_key = x_nvidia_api_key
+    else:
+        api_key = x_gemini_api_key
+    
+    builder = DocumentBuilder(api_key=api_key)
     result = builder.build(request.type, request.title, request.content or "")
     return LaTeXResponse(**result)  # type: ignore
 
 
 @app.post("/api/generate-figure", response_model=LaTeXResponse)
-async def generate_figure(request: FigureRequest, x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key")):
+def generate_figure(
+    request: FigureRequest,
+    x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key"),
+    x_nvidia_api_key: Optional[str] = Header(None, alias="X-Nvidia-API-Key"),
+    x_provider: Optional[str] = Header(None, alias="X-Provider")
+):
     """Generate TikZ figure."""
     require_agent(TikZExpert, "TikZExpert")  # type: ignore
-    expert = TikZExpert(api_key=x_gemini_api_key)
+    
+    # Determine provider: request body > header > default
+    provider = request.provider or x_provider or "gemini"
+    
+    # Select API key based on provider
+    if provider == "nvidia":
+        api_key = x_nvidia_api_key
+    else:
+        api_key = x_gemini_api_key
+    
+    expert = TikZExpert(api_key=api_key)
     result = expert.generate_figure(request.description)
     return LaTeXResponse(**result)  # type: ignore
 
 
 @app.post("/api/generate-pgfplots", response_model=LaTeXResponse)
-async def generate_pgfplots(request: PgfplotsRequest, x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key")):
+def generate_pgfplots(
+    request: PgfplotsRequest,
+    x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key"),
+    x_nvidia_api_key: Optional[str] = Header(None, alias="X-Nvidia-API-Key"),
+    x_provider: Optional[str] = Header(None, alias="X-Provider")
+):
     """Generate precise PGFPlots figure (2D, 3D, bar, etc.)."""
     require_agent(PgfplotsSpecialist, "PgfplotsSpecialist")  # type: ignore
-    specialist = PgfplotsSpecialist(api_key=x_gemini_api_key)
+    
+    # Determine provider: request body > header > default
+    provider = request.provider or x_provider or "gemini"
+    
+    # Select API key based on provider
+    if provider == "nvidia":
+        api_key = x_nvidia_api_key
+    else:
+        api_key = x_gemini_api_key
+    
+    specialist = PgfplotsSpecialist(api_key=api_key)
     result = specialist.generate_plot(request.description, plot_type=request.type or "2d")
     return LaTeXResponse(**result)  # type: ignore
 
 
 @app.post("/api/format-table", response_model=LaTeXResponse)
-async def format_table(request: TableRequest, x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key")):
+def format_table(
+    request: TableRequest,
+    x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key"),
+    x_nvidia_api_key: Optional[str] = Header(None, alias="X-Nvidia-API-Key"),
+    x_provider: Optional[str] = Header(None, alias="X-Provider")
+):
     """Format a LaTeX table."""
     require_agent(TableFormatter, "TableFormatter")  # type: ignore
-    formatter = TableFormatter(api_key=x_gemini_api_key)
+    
+    # Determine provider: request body > header > default
+    provider = request.provider or x_provider or "gemini"
+    
+    # Select API key based on provider
+    if provider == "nvidia":
+        api_key = x_nvidia_api_key
+    else:
+        api_key = x_gemini_api_key
+    
+    formatter = TableFormatter(api_key=api_key)
     result = formatter.format_table(request.data, request.headers, request.style or "booktabs")
     return LaTeXResponse(latex=result.get("latex", ""), metadata=result.get("metadata"))  # type: ignore
 
 
 @app.post("/api/create-presentation", response_model=LaTeXResponse)
-async def create_presentation(request: PresentationRequest, x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key")):
+def create_presentation(
+    request: PresentationRequest,
+    x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key"),
+    x_nvidia_api_key: Optional[str] = Header(None, alias="X-Nvidia-API-Key"),
+    x_provider: Optional[str] = Header(None, alias="X-Provider")
+):
     """Create Beamer presentation."""
     require_agent(BeamerCreator, "BeamerCreator")  # type: ignore
-    creator = BeamerCreator(api_key=x_gemini_api_key)
+    
+    # Determine provider: request body > header > default
+    provider = request.provider or x_provider or "gemini"
+    
+    # Select API key based on provider
+    if provider == "nvidia":
+        api_key = x_nvidia_api_key
+    else:
+        api_key = x_gemini_api_key
+    
+    creator = BeamerCreator(api_key=api_key)
     result = creator.create(request.title, request.topic, request.slideCount)
     return LaTeXResponse(**result)  # type: ignore
 
 
 @app.post("/api/fix-latex", response_model=LaTeXResponse)
-async def fix_latex(request: FixRequest, x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key")):
+def fix_latex(
+    request: FixRequest,
+    x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key"),
+    x_nvidia_api_key: Optional[str] = Header(None, alias="X-Nvidia-API-Key"),
+    x_provider: Optional[str] = Header(None, alias="X-Provider")
+):
     """Fix LaTeX compilation errors."""
     require_agent(FixAgent, "FixAgent")  # type: ignore
-    fixer = FixAgent(api_key=x_gemini_api_key)
+    
+    # Determine provider: request body > header > default
+    provider = request.provider or x_provider or "gemini"
+    
+    # Select API key based on provider
+    if provider == "nvidia":
+        api_key = x_nvidia_api_key
+    else:
+        api_key = x_gemini_api_key
+    
+    fixer = FixAgent(api_key=api_key)
     result = fixer.fix(request.latexCode, request.errorMessage or "")
     return LaTeXResponse(**result)  # type: ignore
 
@@ -518,10 +828,25 @@ class BibliographyRequest(BaseModel):
     style: Optional[str] = "apa"
 
 @app.post("/api/manage-bibliography", response_model=LaTeXResponse)
-async def manage_bibliography(request: BibliographyRequest, x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key")):
+def manage_bibliography(
+    request: BibliographyRequest,
+    x_gemini_api_key: Optional[str] = Header(None, alias="X-Gemini-API-Key"),
+    x_nvidia_api_key: Optional[str] = Header(None, alias="X-Nvidia-API-Key"),
+    x_provider: Optional[str] = Header(None, alias="X-Provider")
+):
     """Format bibliography entries."""
     require_agent(BibliographyManager, "BibliographyManager")  # type: ignore
-    manager = BibliographyManager(api_key=x_gemini_api_key)
+    
+    # Determine provider: request body > header > default
+    provider = request.provider or x_provider or "gemini"
+    
+    # Select API key based on provider
+    if provider == "nvidia":
+        api_key = x_nvidia_api_key
+    else:
+        api_key = x_gemini_api_key
+    
+    manager = BibliographyManager(api_key=api_key)
     # The manager currently has format_citation, let's adapt it to handle multiple entries
     result_latex = ""
     for entry in request.entries.split('\n'):
@@ -553,7 +878,7 @@ except ImportError:
         compile_latex_to_pdf = None
 
 @app.post("/api/compile-pdf")
-async def compile_pdf(request: CompileRequest):
+def compile_pdf(request: CompileRequest):
     """Compiles LaTeX to PDF and returns the binary file."""
     if compile_latex_to_pdf is None:
         raise HTTPException(status_code=500, detail="Compilation module not found")
@@ -579,7 +904,7 @@ class OrchestrateRequest(BaseModel):
     options: Optional[Dict[str, Any]] = None
 
 @app.post("/api/orchestrate")
-async def orchestrate(request: OrchestrateRequest):
+def orchestrate(request: OrchestrateRequest):
     """Auto-detect domain and route to appropriate agent."""
     prompt = request.prompt.lower()
 

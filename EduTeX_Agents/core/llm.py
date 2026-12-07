@@ -13,29 +13,59 @@ except ImportError:
     sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     from config import Config  # type: ignore
 
+
 class LLMService:
-    def __init__(self, provider: Optional[str] = None, api_key: Optional[str] = None):
+    def __init__(self, provider: Optional[str] = None, api_key: Optional[str] = None, model: Optional[str] = None):
         self.provider = provider or Config.DEFAULT_PROVIDER
         self.api_key = api_key
+        self.model = model
         self.client = None
         self._setup_client()
 
     def _setup_client(self):
+        # Normalize unknown providers (e.g. 'openrouter') to the configured default
+        if self.provider not in ("gemini", "openai", "nvidia", "mock"):
+            print(f"Warning: Unknown provider '{self.provider}'. Using '{Config.DEFAULT_PROVIDER}'.")
+            self.provider = Config.DEFAULT_PROVIDER
+
         if self.provider == "gemini":
             # Check effective key (params or config)
             key = self.api_key or Config.GOOGLE_API_KEY
             if not key:
                 print("Warning: Google API Key missing. Falling back to Mock.")
                 self.provider = "mock"
-        
+
         elif self.provider == "openai":
             # Keeping OpenAI logic commented or simple for now if needed
             key = self.api_key or Config.OPENAI_API_KEY
             if key:
-                from openai import OpenAI  # type: ignore
-                self.client = OpenAI(api_key=key)
+                try:
+                    from openai import OpenAI  # type: ignore
+                    self.client = OpenAI(api_key=key)
+                except ImportError:
+                    # openai package not installed — fall back to REST via urllib
+                    print("Warning: openai package missing. Using REST fallback for OpenAI.")
+                    self.client = None
             else:
                 print("Warning: OpenAI API Key missing. Falling back to Mock.")
+                self.provider = "mock"
+
+        elif self.provider == "nvidia":
+            # NVIDIA NIM uses OpenAI-compatible API
+            key = self.api_key or Config.NVIDIA_API_KEY
+            if key:
+                try:
+                    from openai import OpenAI  # type: ignore
+                    self.client = OpenAI(
+                        api_key=key,
+                        base_url="https://integrate.api.nvidia.com/v1"
+                    )
+                except ImportError:
+                    # openai package not installed — fall back to REST via urllib
+                    print("Warning: openai package missing. Using REST fallback for NVIDIA NIM.")
+                    self.client = None
+            else:
+                print("Warning: NVIDIA API Key missing. Falling back to Mock.")
                 self.provider = "mock"
 
     def generate(self, prompt: str, system_instruction: str = "", model: Optional[str] = None) -> str:
@@ -50,30 +80,53 @@ class LLMService:
                 return self._call_gemini_rest(prompt, system_instruction, model)
 
             elif self.provider == "openai":
-                if self.client is None:
-                     raise RuntimeError("OpenAI client not initialized")
-                     
-                model_name = model or Config.OPENAI_MODEL
-                response = self.client.chat.completions.create(
-                    model=model_name,
-                    messages=[
-                        {"role": "system", "content": system_instruction},
-                        {"role": "user", "content": prompt}
-                    ],
-                    temperature=Config.Temperature,
-                    max_tokens=Config.MaxOutputTokens
+                model_name = model or self.model or Config.OPENAI_MODEL
+                if self.client is not None:
+                    response = self.client.chat.completions.create(
+                        model=model_name,
+                        messages=[
+                            {"role": "system", "content": system_instruction},
+                            {"role": "user", "content": prompt}
+                        ],
+                        temperature=Config.Temperature,
+                        max_tokens=Config.MaxOutputTokens
+                    )
+                    content = response.choices[0].message.content
+                    return content if content else ""  # Ensure string return
+                return self._call_openai_compatible_rest(
+                    "https://api.openai.com/v1",
+                    self.api_key or Config.OPENAI_API_KEY,
+                    model_name, prompt, system_instruction
                 )
-                content = response.choices[0].message.content
-                return content if content else "" # Ensure string return
+
+            elif self.provider == "nvidia":
+                model_name = model or self.model or Config.NVIDIA_MODEL or "nvidia/nemotron-3-ultra-550b-a55b"
+                if self.client is not None:
+                    response = self.client.chat.completions.create(
+                        model=model_name,
+                        messages=[
+                            {"role": "system", "content": system_instruction},
+                            {"role": "user", "content": prompt}
+                        ],
+                        temperature=Config.Temperature,
+                        max_tokens=Config.MaxOutputTokens
+                    )
+                    content = response.choices[0].message.content
+                    return content if content else ""  # Ensure string return
+                return self._call_openai_compatible_rest(
+                    "https://integrate.api.nvidia.com/v1",
+                    self.api_key or Config.NVIDIA_API_KEY,
+                    model_name, prompt, system_instruction
+                )
 
         except Exception as e:
             print(f"LLM Error ({self.provider}): {e}")
             # User requested NO MOCK DATA. Re-raise exception.
             raise e
             # return self._mock_response(prompt, error=str(e))
-        
+
         if self.provider == "mock":
-             return self._mock_response(prompt)
+            return self._mock_response(prompt)
 
         # If we reach here with non-mock provider, something is wrong
         raise RuntimeError(f"Provider {self.provider} failed to generate content.")
@@ -83,14 +136,14 @@ class LLMService:
         Direct REST API call to Google Gemini to avoid SDK issues.
         """
         api_key = self.api_key or Config.GOOGLE_API_KEY
-        model_name = model or Config.GEMINI_MODEL # Use config value
-        
+        model_name = model or self.model or Config.GEMINI_MODEL  # Use config value
+
         # Endpoint: https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={API_KEY}
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
-        
+
         # Construct payload
         # Structure: { "contents": [{ "parts": [{"text": "..."}] }], "system_instruction": ... }
-        
+
         payload = {
             "contents": [
                 {
@@ -111,18 +164,18 @@ class LLMService:
 
         headers = {'Content-Type': 'application/json'}
         data = json.dumps(payload).encode('utf-8')
-        
+
         req = urllib.request.Request(url, data=data, headers=headers, method='POST')
-        
+
         max_retries = 3
         base_delay = 2
-        
+
         for attempt in range(max_retries + 1):
             try:
                 with urllib.request.urlopen(req) as response:
                     response_body = response.read().decode('utf-8')
                     result = json.loads(response_body)
-                    
+
                     # Parse response
                     # Expected: { "candidates": [ { "content": { "parts": [ { "text": "..." } ] } } ] }
                     candidates = result.get("candidates", [])
@@ -138,7 +191,7 @@ class LLMService:
                     print(f"Gemini 429 Rate Limit. Retrying in {delay}s...")
                     time.sleep(delay)
                     continue
-                
+
                 print(f"HTTP Error calling Gemini: {e.code} {e.reason}")
                 try:
                     error_body = e.read().decode('utf-8')
@@ -149,8 +202,47 @@ class LLMService:
             except Exception as e:
                 print(f"Error calling/parsing Gemini response: {e}")
                 raise
-        
+
         raise RuntimeError("Retries exhausted or unexpected error in Gemini call")
+
+    def _call_openai_compatible_rest(self, base_url: str, api_key: Optional[str], model_name: str, prompt: str, system_instruction: str) -> str:
+        """
+        Direct REST call to an OpenAI-compatible chat completions endpoint
+        (used when the openai package is not installed).
+        """
+        if not api_key:
+            raise RuntimeError(f"No API key available for {base_url}")
+
+        url = f"{base_url}/chat/completions"
+        payload = {
+            "model": model_name,
+            "messages": [
+                {"role": "system", "content": system_instruction},
+                {"role": "user", "content": prompt}
+            ],
+            "temperature": Config.Temperature,
+            "max_tokens": Config.MaxOutputTokens
+        }
+        headers = {
+            'Content-Type': 'application/json',
+            'Authorization': f'Bearer {api_key}'
+        }
+        data = json.dumps(payload).encode('utf-8')
+        req = urllib.request.Request(url, data=data, headers=headers, method='POST')
+
+        try:
+            with urllib.request.urlopen(req) as response:
+                result = json.loads(response.read().decode('utf-8'))
+                content = result["choices"][0]["message"]["content"]
+                return content if content else ""
+        except urllib.error.HTTPError as e:
+            error_body = ''
+            try:
+                error_body = e.read().decode('utf-8')
+            except Exception:
+                pass
+            print(f"HTTP Error calling {base_url}: {e.code} {e.reason}. Details: {error_body}")
+            raise RuntimeError(f"HTTP Error {e.code}: {e.reason} ({base_url}, model={model_name}): {error_body}") from e
 
     def generate_json(self, prompt: str, schema: Optional[Dict[str, Any]] = None, system_instruction: str = "", model: Optional[str] = None) -> Dict[str, Any]:
         """
@@ -160,9 +252,9 @@ class LLMService:
             return {"mock_response": "True", "input": prompt[:50]}  # type: ignore
 
         system_instruction += "\nIMPORTANT: Output MUST be valid JSON, strictly compliant with JSON syntax. Do not use Markdown code blocks."
-        
+
         text_response = self.generate(prompt, system_instruction, model)
-        
+
         # Clean up markdown code blocks if present
         cleaned_text = text_response.strip()
         if cleaned_text.startswith("```json"):
@@ -171,7 +263,7 @@ class LLMService:
             cleaned_text = cleaned_text[3:]  # type: ignore
         if cleaned_text.endswith("```"):
             cleaned_text = cleaned_text[:-3]  # type: ignore
-            
+
         try:
             return json.loads(cleaned_text)
         except json.JSONDecodeError:

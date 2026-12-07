@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../components/ui';
 import { ListChecks, AlertTriangle, CheckCircle, Info, Loader2 } from 'lucide-react';
-import { fetchNodePrerequisites } from '../services/syllabusService';
+import { getNodePrerequisites } from '../services/syllabusStorage';
 
 interface PrerequisiteCheckerProps {
     selectedNodeIds: string[];
@@ -24,7 +24,7 @@ const PrerequisiteChecker: React.FC<PrerequisiteCheckerProps> = ({ selectedNodeI
 
         setLoading(true);
         try {
-            const data = await fetchNodePrerequisites(selectedNodeIds);
+            const data = getNodePrerequisites(selectedNodeIds);
             setResults(data);
             setFetched(true);
         } catch (error) {
@@ -48,11 +48,11 @@ const PrerequisiteChecker: React.FC<PrerequisiteCheckerProps> = ({ selectedNodeI
             <Button
                 variant="ghost"
                 size="sm"
-                className="h-auto p-0 text-xs text-muted-foreground hover:text-primary"
+                className="min-h-11 px-2 text-sm text-muted-foreground hover:text-primary"
                 onClick={handleOpen}
                 disabled={selectedNodeIds.length === 0}
             >
-                <ListChecks className="w-3 h-3 mr-1" />
+                <ListChecks className="w-4 h-4 mr-2" />
                 Έλεγχος Προαπαιτούμενων
             </Button>
 
@@ -70,21 +70,21 @@ const PrerequisiteChecker: React.FC<PrerequisiteCheckerProps> = ({ selectedNodeI
                     <div className="py-4 space-y-4 min-h-[200px]">
                         {!fetched && !loading && (
                             <div className="flex flex-col items-center justify-center h-40 text-muted-foreground gap-2">
-                                <ListChecks className="w-8 h-8 opacity-20" />
+                                <ListChecks className="w-4 h-4 opacity-20" />
                                 <p className="text-sm">Πατήστε "Έλεγχος" για να δείτε τα προαπαιτούμενα.</p>
                             </div>
                         )}
 
                         {loading && (
                             <div className="flex flex-col items-center justify-center h-40 gap-2 text-primary">
-                                <Loader2 className="w-6 h-6 animate-spin" />
+                                <Loader2 className="w-4 h-4 animate-spin" />
                                 <span className="text-sm">Ανάκτηση δεδομένων...</span>
                             </div>
                         )}
 
                         {fetched && !loading && results.length === 0 && (
                             <div className="flex flex-col items-center justify-center h-40 gap-2 text-green-600">
-                                <CheckCircle className="w-8 h-8" />
+                                <CheckCircle className="w-4 h-4" />
                                 <p className="font-medium">Δεν βρέθηκαν καταγεγραμμένα προαπαιτούμενα.</p>
                                 <p className="text-xs text-muted-foreground">Οι ενότητες αυτές δεν έχουν ειδικές απαιτήσεις στη βάση.</p>
                             </div>
@@ -93,7 +93,7 @@ const PrerequisiteChecker: React.FC<PrerequisiteCheckerProps> = ({ selectedNodeI
                         {fetched && !loading && results.length > 0 && (
                             <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-2">
                                 <div className="p-3 bg-amber-50 dark:bg-amber-900/20 rounded border border-amber-200 dark:border-amber-800/50 flex gap-3">
-                                    <Info className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+                                    <Info className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
                                     <div className="text-sm text-amber-800 dark:text-amber-200">
                                         Οι παρακάτω γνώσεις θεωρούνται απαραίτητες για την κατανόηση των επιλεγμένων θεμάτων.
                                     </div>

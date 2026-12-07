@@ -8,5 +8,8 @@ export default defineConfig({
         environment: 'jsdom',
         setupFiles: ['./vitest.setup.ts'],
         globals: true,
+        // .agent/ holds installed agent skills with their own node:test suites,
+        // which vitest cannot run — keep them out of the project test gate
+        exclude: ['**/node_modules/**', '**/dist/**', '.agent/**'],
     },
 });

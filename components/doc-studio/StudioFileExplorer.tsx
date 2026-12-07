@@ -74,29 +74,32 @@ export const StudioFileExplorer: React.FC<StudioFileExplorerProps> = React.memo(
     return (
         <div className="flex flex-col w-full">
             <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                    <Folder className="w-3.5 h-3.5" />
-                    Project Files
+                <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                    <Folder className="w-4 h-4" aria-hidden="true" />
+                    Αρχεία έργου
                 </div>
                 <Button
+                    type="button"
                     variant="ghost"
                     size="sm"
                     className="h-6 w-6 p-0 hover:bg-primary/10 hover:text-primary"
                     onClick={() => setIsAdding(true)}
+                    aria-label="Νέο αρχείο"
+                    title="Νέο αρχείο"
                 >
-                    <Plus className="w-4 h-4" />
+                    <Plus className="w-4 h-4" aria-hidden="true" />
                 </Button>
             </div>
 
             <div className="space-y-0.5">
                 {isAdding && (
                     <form onSubmit={handleAddSubmit} className="flex items-center gap-1 px-2 py-1.5 bg-muted/50 rounded-md">
-                        <FileText className="w-4 h-4 text-orange-500 shrink-0" />
+                        <FileText className="w-4 h-4 text-orange-500 shrink-0" aria-hidden="true" />
                         <Input
                             autoFocus
                             value={newFileName}
                             onChange={(e) => setNewFileName(e.target.value)}
-                            placeholder="filename.tex"
+                            placeholder="onoma.tex"
                             className="h-6 text-xs px-1.5 bg-background border-none focus-visible:ring-1 focus-visible:ring-primary shadow-sm"
                             onBlur={() => setIsAdding(false)}
                             onKeyDown={(e) => {
@@ -107,8 +110,8 @@ export const StudioFileExplorer: React.FC<StudioFileExplorerProps> = React.memo(
                 )}
 
                 {files.length === 0 && !isAdding && (
-                    <div className="text-xs text-muted-foreground italic text-center py-4 bg-muted/30 rounded-md">
-                        No files in project.
+                    <div className="text-xs text-muted-foreground text-center py-4 bg-muted/30 rounded-md">
+                        Δεν υπάρχουν αρχεία στο έργο.
                     </div>
                 )}
 
@@ -131,8 +134,8 @@ export const StudioFileExplorer: React.FC<StudioFileExplorerProps> = React.memo(
                                         if (e.key === 'Escape') setRenamingId(null);
                                     }}
                                 />
-                                <Button type="submit" variant="ghost" size="sm" className="h-5 w-5 p-0 hover:text-green-500 shrink-0">
-                                    <Check className="w-3.5 h-3.5" />
+                                <Button type="submit" variant="ghost" size="sm" aria-label="Αποθήκευση ονόματος" className="h-5 w-5 p-0 hover:text-green-500 shrink-0">
+                                    <Check className="w-4 h-4" aria-hidden="true" />
                                 </Button>
                             </form>
                         );
@@ -151,7 +154,7 @@ export const StudioFileExplorer: React.FC<StudioFileExplorerProps> = React.memo(
                         >
                             <div className="flex items-center gap-2 truncate flex-1 min-w-0">
                                 <span className="shrink-0">{getFileIcon(file.name)}</span>
-                                <span className={cn("truncate", isMain && "font-semibold")}>
+                                <span className={cn("truncate", isMain && "font-medium")}>
                                     {file.name}
                                 </span>
                             </div>
@@ -163,8 +166,10 @@ export const StudioFileExplorer: React.FC<StudioFileExplorerProps> = React.memo(
                                 {!isMain && (
                                     <>
                                         <Button
+                                            type="button"
                                             variant="ghost"
                                             size="sm"
+                                            aria-label={`Μετονομασία ${file.name}`}
                                             className="h-6 w-6 p-0 hover:bg-background hover:text-primary transition-colors"
                                             onClick={(e) => {
                                                 e.stopPropagation();
@@ -172,23 +177,25 @@ export const StudioFileExplorer: React.FC<StudioFileExplorerProps> = React.memo(
                                                 setRenamingId(file.id);
                                             }}
                                         >
-                                            <Edit2 className="w-3 h-3" />
+                                            <Edit2 className="w-4 h-4" aria-hidden="true" />
                                         </Button>
                                         <Button
+                                            type="button"
                                             variant="ghost"
                                             size="sm"
+                                            aria-label={`Διαγραφή ${file.name}`}
                                             className="h-6 w-6 p-0 hover:bg-destructive/10 hover:text-destructive transition-colors"
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 onDeleteFile(file.id);
                                             }}
                                         >
-                                            <Trash2 className="w-3 h-3" />
+                                            <Trash2 className="w-4 h-4" aria-hidden="true" />
                                         </Button>
                                     </>
                                 )}
                                 {isMain && (
-                                    <span className="text-[10px] uppercase font-bold text-primary/70 px-1">MAIN</span>
+                                    <span className="text-[10px] font-medium text-primary/70 px-1">Κύριο</span>
                                 )}
                             </div>
                         </div>

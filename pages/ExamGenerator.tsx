@@ -1,17 +1,19 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { generateExam } from '../services/geminiService';
-import { Exam, Agent, AgentStatus, AgentDomain, QuestionTopic, ExerciseType, DifficultyDistribution } from '../types';
+import { Exam, Question, FlowchartData, Agent, AgentStatus, AgentDomain, QuestionTopic, ExerciseType, DifficultyDistribution } from '../types';
 import AgentCard from '../components/AgentCard';
 import TemplateConfigurator from '../components/TemplateConfigurator';
 import DifficultySlider from '../components/DifficultySlider';
 import TimeCalibration from '../components/TimeCalibration';
 import TopicSelector from '../components/TopicSelector';
 import QuestionTopicList from '../components/QuestionTopicList';
+import { resolveSyllabusNodes } from '../components/SectionExerciseList';
 import PrerequisiteChecker from '../components/PrerequisiteChecker';
 import LatexFixer from '../components/LatexFixer';
-import { Save, Download, ChevronLeft, RefreshCw, Wand2, Copy, Clock, Wrench, GitBranch, BookOpen } from 'lucide-react';
+import { Save, Download, ChevronLeft, ChevronDown, RefreshCw, FilePlus2, Copy, Clock, Wrench, GitBranch, BookOpen, Bot, ClipboardList, Layers, GraduationCap, FileText } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Button, Input, Select, Label, Card, CardHeader, CardTitle, CardContent, Dialog, DialogContent } from '../components/ui';
+import { Button, Input, Label, Card, CardHeader, CardTitle, CardContent, Dialog, DialogContent } from '../components/ui';
 import PdfPreview from '../components/PdfPreview';
 import { SplitEditorPreview } from '../components/doc-studio/SplitEditorPreview';
 import { useLatexCompile } from '../hooks/useLatexCompile';
@@ -19,74 +21,54 @@ import ExerciseTypeSelector from '../components/ExerciseTypeSelector';
 import MermaidChart from '../components/MermaidChart';
 import { apiGenerateFlowchart } from '../services/agentApiService';
 import DifficultyDistributionSelector from '../components/DifficultyDistributionSelector';
-import { cn } from '../lib/utils';
+import { cn, toDifficulty, toStringArray } from '../lib/utils';
 import { useGeneratorPipeline } from '../hooks/useGeneratorPipeline';
 import { useSettings } from '../contexts/SettingsContext';
 import { useToast } from '../components/Toast';
 import { ExerciseBankModal } from '../components/ExerciseBankModal';
+import { BankExercise, saveBankExercise, mergeTags, updateBankExerciseFromQuestion } from '../services/exerciseBankStorage';
+import { TagInput } from '../components/TagInput';
+import { ModelSelector, getTaskTypeFromPath } from '../components/ui/ModelSelector';
+import { ModelConfig } from '../lib/modelConfig';
 
 const ExamGenerator: React.FC = () => {
-  const { settings } = useSettings();
+  const { settings, getEffectiveModelConfig } = useSettings();
   const { toast } = useToast();
   const [searchParams] = useSearchParams();
   const initialStyle = searchParams.get('style') || 'scientific';
 
+  const modelConfig = getEffectiveModelConfig('/create');
+  const modelOverride: ModelConfig = {
+    provider: modelConfig.provider,
+    model: modelConfig.model,
+  };
+
   const [exam, setExam] = useState<Exam | null>(null);
+  const [mobileView, setMobileView] = useState<'settings' | 'preview'>('settings');
 
   const { isCompiling, pdfUrl, compileError, autoCompile, setAutoCompile, compile } = useLatexCompile(false);
-  const [latexCode, setLatexCode] = useState("");
+  const [latexCode, setLatexCode] = useState('');
 
-  // Params — use settings defaults
-  const [topic, setTopic] = useState('Ανάλυση: Παράγωγος - Κανόνες Παραγώγισης');
+  // Topic & generation params
+  const [topic, setTopic] = useState('');
   const [manualTopic, setManualTopic] = useState('');
   const [useManualTopic, setUseManualTopic] = useState(false);
   const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
 
-  // Per-question topic selection
   const [topicMode, setTopicMode] = useState<'global' | 'per-question'>('global');
   const [bankModalOpen, setBankModalOpen] = useState(false);
-
-  const handleAddFromBank = (ex: any) => {
-    const newQuestion = {
-      id: crypto.randomUUID(),
-      syllabusId: 'mock',
-      parentId: null,
-      nodeType: 'PARAGRAPH',
-      orderIndex: exam ? exam.questions.length : 0,
-      type: 'exercise',
-      content: ex.content,
-      difficulty: ex.difficulty,
-      points: 10,
-      solution: ex.solution || '',
-      tags: ex.tags || []
-    };
-    if (exam) {
-      setExam({ ...exam, questions: [...exam.questions, newQuestion] });
-    } else {
-      setExam({
-        id: crypto.randomUUID(),
-        title: `Διαγώνισμα: Επιλεγμένες Ασκήσεις`,
-        createdAt: new Date().toISOString(),
-        subject: 'Μαθηματικά',
-        gradeLevel: grade,
-        difficulty: 3,
-        durationMinutes: duration,
-        questions: [newQuestion]
-      });
-      pipeline.setActiveTab('preview');
-    }
-  };
   const [questionTopics, setQuestionTopics] = useState<QuestionTopic[]>([
     { id: crypto.randomUUID(), topic: '', selectedNodeIds: [] },
   ]);
 
-  // Aggregate selectedNodeIds for PrerequisiteChecker in per-question mode
   const aggregatedNodeIds = useMemo(() => {
     if (topicMode === 'global') return selectedNodeIds;
     return questionTopics.flatMap(q => q.selectedNodeIds);
   }, [topicMode, selectedNodeIds, questionTopics]);
 
   const [grade, setGrade] = useState(settings.defaultGradeLevel);
+  const [customTags, setCustomTags] = useState<string[]>([]);
+  const effectiveGrade = useManualTopic ? settings.defaultGradeLevel : (grade || settings.defaultGradeLevel);
   const [difficulty, setDifficulty] = useState(50);
   const [difficultyMode, setDifficultyMode] = useState<'simple' | 'advanced'>('simple');
   const [difficultyDist, setDifficultyDist] = useState<DifficultyDistribution>({ easy: 30, medium: 50, hard: 20 });
@@ -94,72 +76,122 @@ const ExamGenerator: React.FC = () => {
   const [duration, setDuration] = useState(120);
   const [questionCount, setQuestionCount] = useState(3);
   const [includeVariants, setIncludeVariants] = useState(false);
-  const [includeSolutions, setIncludeSolutions] = useState(true);
+  const [includeSolutions] = useState(true);
   const [includeRubric, setIncludeRubric] = useState(false);
   const [includeMultiMethod, setIncludeMultiMethod] = useState(false);
   const [style, setStyle] = useState<'standard' | 'panhellenic'>('standard');
   const [exerciseTypes, setExerciseTypes] = useState<ExerciseType[]>([]);
-  const [flowchartData, setFlowchartData] = useState<any>(null);
+  const [flowchartData, setFlowchartData] = useState<FlowchartData | null>(null);
   const [flowchartLoading, setFlowchartLoading] = useState(false);
 
-
-  // Dynamic agent pipeline based on toggles
-  const getActiveAgents = (): Agent[] => {
+  // Active generation steps based on selected options
+  const getActiveAgents = useCallback((): Agent[] => {
     const base: Agent[] = [
-      { id: 'prerequisite-checker', name: 'Prerequisite Checker', role: 'Checking Prerequisites', description: 'Validating prerequisites', status: AgentStatus.IDLE, icon: 'ListChecks', domain: AgentDomain.EDUCATION },
-      { id: 'exercise-generator', name: 'Exercise Generator', role: 'Creating Problems', description: 'Generating exercises', status: AgentStatus.IDLE, icon: 'Bot', domain: AgentDomain.EDUCATION },
+      { id: 'prerequisite-checker', name: 'Prerequisite Checker', role: 'Έλεγχος προαπαιτούμενων', description: 'Επαλήθευση προαπαιτούμενης ύλης', status: AgentStatus.IDLE, icon: 'ListChecks', domain: AgentDomain.EDUCATION },
+      { id: 'exercise-generator', name: 'Exercise Generator', role: 'Σύνταξη θεμάτων', description: 'Δημιουργία ασκήσεων', status: AgentStatus.IDLE, icon: 'Bot', domain: AgentDomain.EDUCATION },
     ];
 
     if (includeSolutions) {
-      base.push({ id: 'solution-writer', name: 'Solution Writer', role: 'Solving & Validating', description: 'Step-by-step solutions', status: AgentStatus.IDLE, icon: 'CheckCircle', domain: AgentDomain.EDUCATION });
+      base.push({ id: 'solution-writer', name: 'Solution Writer', role: 'Συγγραφή λύσεων', description: 'Αναλυτικές λύσεις', status: AgentStatus.IDLE, icon: 'CheckCircle', domain: AgentDomain.EDUCATION });
     }
 
-    base.push({ id: 'difficulty-calibrator', name: 'Difficulty Calibrator', role: 'Calibrating Difficulty', description: 'Checking balance', status: AgentStatus.IDLE, icon: 'Gauge', domain: AgentDomain.EDUCATION });
+    base.push({ id: 'difficulty-calibrator', name: 'Difficulty Calibrator', role: 'Βαθμονόμηση δυσκολίας', description: 'Έλεγχος ισορροπίας', status: AgentStatus.IDLE, icon: 'Gauge', domain: AgentDomain.EDUCATION });
 
     if (includeVariants) {
-      base.push({ id: 'isomorphic-generator', name: 'Variant Generator', role: 'Creating Variants', description: 'Group A/B', status: AgentStatus.IDLE, icon: 'Copy', domain: AgentDomain.EDUCATION });
+      base.push({ id: 'isomorphic-generator', name: 'Variant Generator', role: 'Δημιουργία παραλλαγών', description: 'Ομάδες Α και Β', status: AgentStatus.IDLE, icon: 'Copy', domain: AgentDomain.EDUCATION });
     }
 
     if (includeRubric) {
-      base.push({ id: 'rubric-designer', name: 'Rubric Designer', role: 'Creating Rubric', description: 'Grading scheme', status: AgentStatus.IDLE, icon: 'ClipboardCheck', domain: AgentDomain.EDUCATION });
+      base.push({ id: 'rubric-designer', name: 'Rubric Designer', role: 'Κριτήρια βαθμολόγησης', description: 'Κατανομή μονάδων', status: AgentStatus.IDLE, icon: 'ClipboardCheck', domain: AgentDomain.EDUCATION });
     }
 
     if (includeMultiMethod) {
-      base.push({ id: 'multi-method-solver', name: 'Multi-Method Solver', role: 'Checking Methods', description: 'Alternative solutions', status: AgentStatus.IDLE, icon: 'GitBranch', domain: AgentDomain.EDUCATION });
+      base.push({ id: 'multi-method-solver', name: 'Multi-Method Solver', role: 'Εναλλακτικές μέθοδοι', description: 'Πολλαπλοί τρόποι επίλυσης', status: AgentStatus.IDLE, icon: 'GitBranch', domain: AgentDomain.EDUCATION });
     }
 
     if (style === 'panhellenic') {
-      base.push({ id: 'panhellenic-formatter', name: 'Panhellenic Formatter', role: 'Formatting', description: 'Exam style', status: AgentStatus.IDLE, icon: 'GraduationCap', domain: AgentDomain.EDUCATION });
+      base.push({ id: 'panhellenic-formatter', name: 'Panhellenic Formatter', role: 'Μορφή Πανελληνίων', description: 'Δομή θεμάτων Α-Δ', status: AgentStatus.IDLE, icon: 'GraduationCap', domain: AgentDomain.EDUCATION });
     }
 
     return base;
-  };
+  }, [includeSolutions, includeVariants, includeRubric, includeMultiMethod, style]);
 
-  // Shared pipeline hook
   const pipeline = useGeneratorPipeline(getActiveAgents, { style: initialStyle });
-  const { loading, activeTab, agents, templateConfig, fixerOpen } = pipeline;
+  const { loading, activeTab, agents, templateConfig, fixerOpen, getLatexSource: getPipelineLatexSource, setAgents } = pipeline;
 
-  // Update latex code when exam or template changes
+  // Keep step list synchronized with selected options when idle
+  useEffect(() => {
+    if (!loading) {
+      setAgents(getActiveAgents());
+    }
+  }, [getActiveAgents, loading, setAgents]);
+
+  // Step status panel: collapsed by default, auto-expands during generation
+  const [agentsOpen, setAgentsOpen] = useState(false);
+  const agentsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (loading) {
+      setAgentsOpen(true);
+      agentsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [loading]);
+
+  // Update LaTeX source when exam or template changes
   useEffect(() => {
     if (exam) {
-      setLatexCode(pipeline.getLatexSource(exam));
+      setLatexCode(getPipelineLatexSource(exam));
     }
-  }, [exam, templateConfig, pipeline]);
+  }, [exam, templateConfig, getPipelineLatexSource]);
 
-  const refreshAgents = () => {
-    pipeline.setAgents(getActiveAgents());
+  const handleAddFromBank = (ex: BankExercise) => {
+    const newQuestion = {
+      id: crypto.randomUUID(),
+      bankExerciseId: ex.id,
+      syllabusId: ex.topicId || '',
+      parentId: null,
+      nodeType: 'PARAGRAPH',
+      orderIndex: exam ? exam.questions.length : 0,
+      type: 'exercise',
+      content: ex.content,
+      difficulty: toDifficulty(ex.difficulty),
+      points: 10,
+      solution: ex.solution || '',
+      tags: toStringArray(ex.tags),
+    };
+    if (exam) {
+      setExam({ ...exam, questions: [...exam.questions, newQuestion] });
+    } else {
+      setExam({
+        id: crypto.randomUUID(),
+        title: 'Διαγώνισμα: Επιλεγμένες Ασκήσεις',
+        createdAt: new Date().toISOString(),
+        subject: 'Μαθηματικά',
+        gradeLevel: effectiveGrade,
+        difficulty: 3,
+        durationMinutes: duration,
+        questions: [newQuestion],
+      });
+      pipeline.setActiveTab('preview');
+    }
   };
 
-  const simulateAgentWorkflow = async () => {
-    const wait = (ms: number) => new Promise(res => setTimeout(res, ms));
+  const resolveFlowchartTopic = () => {
+    if (topicMode === 'per-question') {
+      const joined = questionTopics.map(qt => qt.topic.trim()).filter(Boolean).join(', ');
+      return joined || topic;
+    }
+    return useManualTopic ? manualTopic : topic;
+  };
+
+  const handleGenerateExam = async () => {
     const currentAgents = pipeline.startAgentPipeline(getActiveAgents);
     setExam(null);
 
     const currentTopic = useManualTopic ? manualTopic : topic;
 
     const baseParams = {
-      gradeLevel: grade,
-      difficulty: difficulty,
+      gradeLevel: effectiveGrade,
+      difficulty,
       difficultyDistribution: difficultyMode === 'advanced' ? difficultyDist : undefined,
       includeSolutions,
       includeVariants,
@@ -171,95 +203,109 @@ const ExamGenerator: React.FC = () => {
       exerciseTypes: exerciseTypes.length > 0 ? exerciseTypes : undefined,
     };
 
+    const creationMetadata = {
+      source: 'exam-generator' as const,
+      topic: currentTopic,
+      selectedTopics: topicMode === 'per-question'
+        ? questionTopics.filter(item => item.topic.trim()).map(item => ({ name: item.topic, id: item.selectedNodeIds[0] }))
+        : resolveSyllabusNodes(aggregatedNodeIds).map(node => ({ id: node.nodeId, name: node.nodeName, parentName: node.parentName })),
+      generationMode: topicMode,
+      questionCount: topicMode === 'per-question' ? questionTopics.filter(item => item.topic.trim()).length : questionCount,
+      gradeLevel: effectiveGrade,
+      difficulty,
+      durationMinutes: duration,
+      difficultyMode,
+      difficultyDistribution: difficultyMode === 'advanced' ? difficultyDist : undefined,
+      exerciseTypes: exerciseTypes.length ? exerciseTypes : undefined,
+      options: { solutions: includeSolutions, variants: includeVariants, rubric: includeRubric, multiMethod: includeMultiMethod },
+      examStyle: style,
+    };
+
     try {
-      for (const agent of currentAgents) {
-        pipeline.markAgent(agent.id, AgentStatus.WORKING);
+      pipeline.markAgent('prerequisite-checker', AgentStatus.COMPLETED);
+      pipeline.markAgent('exercise-generator', AgentStatus.WORKING);
 
-        if (agent.id === 'exercise-generator') {
-          if (topicMode === 'per-question' && questionTopics.length > 0) {
-            // Validate: skip questions without a topic
-            const validTopics = questionTopics.filter(qt => qt.topic && qt.topic.trim() !== '');
-            if (validTopics.length === 0) {
-              toast('Παρακαλώ επιλέξτε ύλη για τουλάχιστον ένα θέμα.', 'warning');
-              throw new Error('No topics selected');
-            }
-            if (validTopics.length < questionTopics.length) {
-              console.warn(`[ExamGenerator] ${questionTopics.length - validTopics.length} question(s) skipped: no topic selected`);
-            }
-
-            // Per-question mode: generate one question per topic, then merge
-            console.log('[ExamGenerator] Per-question mode, generating', validTopics.length, 'questions');
-            const allQuestions: Exam['questions'] = [];
-            let firstResult: Exam | null = null;
-
-            for (const qt of validTopics) {
-              // Use per-question gradeLevel if available, fallback to global
-              const questionGrade = qt.gradeLevel || grade;
-              console.log(`[ExamGenerator] Generating question for topic: ${qt.topic} (grade: ${questionGrade})`);
-
-              const result = await generateExam({
-                ...baseParams,
-                gradeLevel: questionGrade,
-                topic: qt.topic,
-                questionCount: 1,
-              });
-
-              if (!firstResult) firstResult = result;
-              if (result?.questions?.length > 0) {
-                // Map the topic ID to the generated questions
-                result.questions.forEach(q => q.syllabusId = qt.selectedNodeIds[0] || 'mock');
-                allQuestions.push(...result.questions);
-              }
-            }
-
-            if (allQuestions.length === 0) {
-              console.error('[ExamGenerator] Per-question mode: no questions generated');
-              toast('Δεν δημιουργήθηκαν θέματα. Δοκιμάστε ξανά.', 'error');
-            }
-
-            const mergedExam: Exam = {
-              ...(firstResult || {} as Exam),
-              id: crypto.randomUUID(),
-              title: `Διαγώνισμα: Πολλαπλές Ενότητες`,
-              questions: allQuestions,
-              createdAt: new Date().toISOString(),
-            };
-
-            setExam(mergedExam);
-          } else {
-            // Global mode: single call (existing behavior)
-            console.log('[ExamGenerator] Global mode, calling generateExam with params:', {
-              topic: currentTopic,
-              gradeLevel: grade,
-              difficulty: difficulty,
-              questionCount: questionCount
-            });
-
-            const generatedExam = await generateExam({
-              ...baseParams,
-              topic: currentTopic,
-              questionCount: questionCount,
-            });
-
-            console.log('[ExamGenerator] Received exam from service:', generatedExam);
-
-            if (generatedExam?.questions?.length > 0) {
-              generatedExam.questions.forEach(q => q.syllabusId = selectedNodeIds[0] || 'mock');
-            }
-
-            if (!generatedExam || !generatedExam.questions || generatedExam.questions.length === 0) {
-              console.error('[ExamGenerator] Exam is empty or invalid!', generatedExam);
-              toast('Το API επέστρεψε κενό διαγώνισμα.', 'warning');
-            }
-
-            setExam(generatedExam);
-          }
-        } else {
-          await wait(500 + Math.random() * 400);
+      if (topicMode === 'per-question' && questionTopics.length > 0) {
+        const validTopics = questionTopics.filter(qt => qt.topic && qt.topic.trim() !== '');
+        if (validTopics.length === 0) {
+          toast('Επιλέξτε ύλη για τουλάχιστον ένα θέμα.', 'warning');
+          throw new Error('Δεν επιλέχθηκαν θέματα');
         }
 
-        pipeline.markAgent(agent.id, AgentStatus.COMPLETED);
+        const allQuestions: Exam['questions'] = [];
+        let firstResult: Exam | null = null;
+
+        for (const qt of validTopics) {
+          const questionGrade = qt.gradeLevel || effectiveGrade;
+          const result = await generateExam({
+            ...baseParams,
+            gradeLevel: questionGrade,
+            topic: qt.topic,
+            questionCount: 1,
+          }, modelOverride);
+
+          if (!firstResult) firstResult = result;
+          if (result?.questions?.length > 0) {
+            result.questions.forEach(q => {
+              q.syllabusId = qt.selectedNodeIds[0] || '';
+              q.tags = mergeTags(toStringArray(q.tags), customTags);
+            });
+            allQuestions.push(...result.questions);
+          }
+        }
+
+        if (allQuestions.length === 0) {
+          toast('Δεν δημιουργήθηκαν θέματα. Δοκιμάστε ξανά.', 'error');
+        }
+
+        const mergedExam: Exam = {
+          ...(firstResult || {} as Exam),
+          id: crypto.randomUUID(),
+          title: 'Διαγώνισμα: Πολλαπλές Ενότητες',
+          questions: allQuestions,
+          tags: mergeTags(firstResult?.tags, customTags),
+          createdAt: new Date().toISOString(),
+          type: 'exam',
+          durationMinutes: duration,
+          gradeLevel: effectiveGrade,
+          subject: currentTopic,
+          difficulty,
+          templateConfig: { ...templateConfig },
+          creationMetadata,
+        };
+
+        setExam(mergedExam);
+      } else {
+        const generatedExam = await generateExam({
+          ...baseParams,
+          topic: currentTopic,
+          questionCount,
+        }, modelOverride);
+
+        if (generatedExam?.questions?.length > 0) {
+          generatedExam.questions.forEach(q => {
+            q.syllabusId = selectedNodeIds[0] || '';
+            q.tags = mergeTags(toStringArray(q.tags), customTags);
+          });
+        }
+        if (generatedExam) {
+          generatedExam.tags = mergeTags(generatedExam.tags, customTags);
+          generatedExam.type = 'exam';
+          generatedExam.durationMinutes = duration;
+          generatedExam.templateConfig = { ...templateConfig };
+          generatedExam.creationMetadata = creationMetadata;
+        }
+
+        if (!generatedExam || !generatedExam.questions || generatedExam.questions.length === 0) {
+          toast('Δεν επιστράφηκαν θέματα για το διαγώνισμα.', 'warning');
+        }
+
+        setExam(generatedExam);
       }
+
+      currentAgents.forEach(agent => {
+        pipeline.markAgent(agent.id, AgentStatus.COMPLETED);
+      });
     } catch (error) {
       console.error(error);
       pipeline.markAllAgentsError();
@@ -269,36 +315,37 @@ const ExamGenerator: React.FC = () => {
     }
   };
 
-  const getLatexSource = () => pipeline.getLatexSource(exam);
+  const hasTopic = topicMode === 'per-question'
+    ? questionTopics.some(qt => qt.topic?.trim())
+    : !!(useManualTopic ? manualTopic : topic)?.trim();
 
   const handleDownloadSource = () => {
     pipeline.handleDownloadSource(exam, 'exam');
-    toast('Το αρχείο .tex κατέβηκε!', 'success');
+    toast('Το αρχείο .tex κατέβηκε.', 'success');
   };
 
-  const handleSaveSingleQuestionToBank = async (q: any) => {
+  const handleSaveSingleQuestionToBank = async (q: Question, updateExisting = false) => {
     try {
-      const data = {
-        title: `Άσκηση από Διαγώνισμα`,
+      if (updateExisting && q.bankExerciseId) {
+        updateBankExerciseFromQuestion(q.bankExerciseId, q);
+        toast('Η συνδεδεμένη άσκηση ενημερώθηκε στην Τράπεζα.', 'success');
+        return;
+      }
+      saveBankExercise({
+        title: 'Άσκηση από Διαγώνισμα',
         content: q.content,
         difficulty: q.difficulty === 'Easy' ? 1 : q.difficulty === 'Medium' ? 3 : 5,
         typeId: null,
         hasSolution: !!q.solution,
-        solution: q.solution,
-        tags: q.tags || [],
+        solution: q.solution || '',
+        tags: mergeTags(toStringArray(q.tags), customTags),
         isPublic: false,
         ownerId: 'user_1',
         topicId: q.syllabusId && q.syllabusId !== 'mock' ? q.syllabusId : (aggregatedNodeIds[0] || null),
-      };
-      const res = await fetch('/api/exercises', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
       });
-      if (!res.ok) throw new Error('Αποτυχία αποθήκευσης');
-      toast('Η άσκηση αποθηκεύτηκε στην Τράπεζα!', 'success');
-    } catch (e: any) {
-      toast(e.message, 'error');
+      toast('Η άσκηση αποθηκεύτηκε στην Τράπεζα.', 'success');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), 'error');
     }
   };
 
@@ -306,43 +353,51 @@ const ExamGenerator: React.FC = () => {
     if (!exam || exam.questions.length === 0) return;
     try {
       let successCount = 0;
+      const sourceLabel = topicMode === 'per-question' ? 'Πολλαπλές Ενότητες' : (useManualTopic ? manualTopic : topic);
       for (const q of exam.questions) {
-        const data = {
-          title: `Άσκηση από Διαγώνισμα (${useManualTopic ? manualTopic : topic})`,
+        saveBankExercise({
+          title: `Άσκηση από Διαγώνισμα (${sourceLabel})`,
           content: q.content,
           difficulty: q.difficulty === 'Easy' ? 1 : q.difficulty === 'Medium' ? 3 : 5,
           typeId: null,
           hasSolution: !!q.solution,
-          solution: q.solution,
-          tags: q.tags || [],
+          solution: q.solution || '',
+          tags: mergeTags(toStringArray(q.tags), customTags),
           isPublic: false,
           ownerId: 'user_1',
           topicId: q.syllabusId && q.syllabusId !== 'mock' ? q.syllabusId : (aggregatedNodeIds[0] || null),
-        };
-        const res = await fetch('/api/exercises', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(data)
         });
-        if (res.ok) successCount++;
+        successCount++;
       }
-      toast(`Αποθηκεύτηκαν ${successCount} ασκήσεις στην Τράπεζα!`, 'success');
-    } catch (e: any) {
-      toast('Σφάλμα κατά την μαζική αποθήκευση.', 'error');
+      toast(`Αποθηκεύτηκαν ${successCount} ασκήσεις στην Τράπεζα.`, 'success');
+    } catch {
+      toast('Σφάλμα κατά τη μαζική αποθήκευση.', 'error');
     }
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background text-foreground">
-      {/* Sidebar: Configuration */}
-      <div className="w-[400px] border-r border-border bg-background flex flex-col z-10 shadow-xl">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground lg:flex-row">
+      {/* Mobile view switcher */}
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-3 py-2 lg:hidden">
+        <span className="truncate text-sm font-medium">Δημιουργία Διαγωνίσματος</span>
+        <SegmentedControl
+          ariaLabel="Προβολή"
+          className="shrink-0"
+          value={mobileView}
+          onChange={setMobileView}
+          options={[{ value: 'settings', label: 'Ρυθμίσεις' }, { value: 'preview', label: 'Αποτέλεσμα' }]}
+        />
+      </div>
+
+      {/* Left Pane: Configuration */}
+      <div className={cn('w-full min-h-0 flex-1 border-r border-border bg-card flex-col z-10 lg:h-full lg:w-[400px] lg:flex-none', mobileView === 'settings' ? 'flex' : 'hidden lg:flex')}>
         <div className="p-4 border-b border-border flex items-center gap-2">
           <Link to="/">
-            <Button variant="ghost" size="icon" className="h-8 w-8">
-              <ChevronLeft className="h-4 w-4" />
+            <Button variant="ghost" size="icon" className="min-h-11 min-w-11" aria-label="Επιστροφή στην αρχική">
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </Button>
           </Link>
-          <h2 className="font-semibold text-lg">Δημιουργία Διαγωνίσματος</h2>
+          <h1 className="font-medium text-lg">Δημιουργία Διαγωνίσματος</h1>
         </div>
 
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
@@ -350,41 +405,22 @@ const ExamGenerator: React.FC = () => {
             {/* Topic Mode Toggle */}
             <div className="space-y-2">
               <Label>Λειτουργία Θεμάτων</Label>
-              <div className="flex bg-muted rounded-md p-1">
-                <button
-                  onClick={() => setTopicMode('global')}
-                  className={cn(
-                    "text-xs font-medium px-3 py-1.5 rounded-sm transition-all flex-1 text-center",
-                    topicMode === 'global'
-                      ? "bg-background shadow-sm text-foreground"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  Για όλο το διαγώνισμα
-                </button>
-                <button
-                  onClick={() => {
-                    setTopicMode('per-question');
-                    // Initialize with current questionCount if empty
-                    if (questionTopics.length === 0 || (questionTopics.length === 1 && !questionTopics[0].topic)) {
-                      const items: QuestionTopic[] = Array.from({ length: questionCount }, () => ({
-                        id: crypto.randomUUID(),
-                        topic: '',
-                        selectedNodeIds: [],
-                      }));
-                      setQuestionTopics(items);
-                    }
-                  }}
-                  className={cn(
-                    "text-xs font-medium px-3 py-1.5 rounded-sm transition-all flex-1 text-center",
-                    topicMode === 'per-question'
-                      ? "bg-background shadow-sm text-foreground"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  Ανά θέμα
-                </button>
-              </div>
+              <SegmentedControl
+                ariaLabel="Λειτουργία θεμάτων"
+                fullWidth
+                value={topicMode}
+                onChange={(mode) => {
+                  setTopicMode(mode);
+                  if (mode === 'per-question' && (questionTopics.length === 0 || (questionTopics.length === 1 && !questionTopics[0].topic))) {
+                    setQuestionTopics(Array.from({ length: questionCount }, () => ({
+                      id: crypto.randomUUID(),
+                      topic: '',
+                      selectedNodeIds: [],
+                    })));
+                  }
+                }}
+                options={[{ value: 'global', label: 'Για όλο το διαγώνισμα' }, { value: 'per-question', label: 'Ανά θέμα' }]}
+              />
             </div>
 
             {/* Topic Selection */}
@@ -392,11 +428,11 @@ const ExamGenerator: React.FC = () => {
               {topicMode === 'global' && (
                 <>
                   <div className="flex items-center justify-between">
-                    <Label>Θέμα Εξέτασης</Label>
+                    <Label htmlFor={useManualTopic ? 'exam-manual-topic' : undefined}>Θέμα Εξέτασης</Label>
                     <Button
                       variant="link"
                       size="sm"
-                      className="h-auto p-0 text-xs"
+                      className="min-h-11 px-2 text-sm"
                       onClick={() => setUseManualTopic(!useManualTopic)}
                     >
                       {useManualTopic ? 'Επιλογή από Ύλη' : 'Χειροκίνητη Εισαγωγή'}
@@ -405,9 +441,10 @@ const ExamGenerator: React.FC = () => {
 
                   {useManualTopic ? (
                     <Input
+                      id="exam-manual-topic"
                       value={manualTopic}
                       onChange={(e) => setManualTopic(e.target.value)}
-                      placeholder="π.χ. Διαγώνισμα Τριμήνου..."
+                      placeholder="π.χ. Παράγωγοι και Εφαρμογές"
                     />
                   ) : (
                     <TopicSelector
@@ -415,6 +452,7 @@ const ExamGenerator: React.FC = () => {
                       onChange={setTopic}
                       onGradeLevelChange={(gl) => setGrade(gl)}
                       onSelectedIdsChange={setSelectedNodeIds}
+                      compact
                     />
                   )}
 
@@ -434,37 +472,77 @@ const ExamGenerator: React.FC = () => {
                 />
               )}
 
-              {/* Prerequisite Checker Button */}
               <div className="flex justify-end pt-1">
                 <PrerequisiteChecker selectedNodeIds={aggregatedNodeIds} />
               </div>
             </div>
 
-            {/* Grade Level (auto-filled from syllabus, overridable) */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label>Βαθμίδα</Label>
-                {!useManualTopic && (
-                  <span className="text-[10px] text-muted-foreground bg-secondary/50 px-1.5 py-0.5 rounded">
-                    auto-fill από ύλη
-                  </span>
-                )}
+            {/* Custom Tags */}
+            <TagInput
+              id="exam-custom-tags"
+              label="Ετικέτες (Tags)"
+              value={customTags}
+              onChange={setCustomTags}
+              helperText="Συγχωνεύονται αυτόματα στις ασκήσεις κατά την αποθήκευση στη βάση."
+              compact
+            />
+
+            {/* Question Count */}
+            {topicMode === 'global' && (
+              <div className="space-y-2">
+                <Label htmlFor="exam-question-count">Πλήθος Θεμάτων ({questionCount})</Label>
+                <div className="flex items-center gap-4">
+                  <input
+                    id="exam-question-count"
+                    aria-label="Πλήθος θεμάτων"
+                    type="range"
+                    min="1"
+                    max="6"
+                    step="1"
+                    value={questionCount}
+                    onChange={(e) => setQuestionCount(Number(e.target.value))}
+                    className="flex-1 min-h-11 accent-primary bg-transparent cursor-pointer"
+                  />
+                  <span className="text-sm font-medium w-5 text-center tabular-nums">{questionCount}</span>
+                </div>
               </div>
-              <Select value={grade} onChange={(e) => setGrade(e.target.value)}>
-                <option>Α' Γυμνασίου</option>
-                <option>Β' Γυμνασίου</option>
-                <option>Γ' Γυμνασίου</option>
-                <option>Α' Λυκείου</option>
-                <option>Β' Λυκείου</option>
-                <option>Γ' Λυκείου</option>
-              </Select>
+            )}
+            {topicMode === 'per-question' && (
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <span className="font-medium">Πλήθος Θεμάτων:</span>
+                <span className="text-foreground font-medium tabular-nums">{questionTopics.length}</span>
+                <span>(διαχείριση από τη λίστα παραπάνω)</span>
+              </div>
+            )}
+
+            {/* Difficulty */}
+            <div className="space-y-2 pt-1">
+              <div className="flex items-center justify-between">
+                <Label>Δυσκολία</Label>
+                <SegmentedControl
+                  ariaLabel="Τρόπος δυσκολίας"
+                  value={difficultyMode}
+                  onChange={setDifficultyMode}
+                  options={[{ value: 'simple', label: 'Απλός' }, { value: 'advanced', label: 'Σύνθετος' }]}
+                />
+              </div>
+
+              {difficultyMode === 'simple' ? (
+                <DifficultySlider value={difficulty} onChange={setDifficulty} />
+              ) : (
+                <DifficultyDistributionSelector value={difficultyDist} onChange={setDifficultyDist} />
+              )}
             </div>
+
+            {/* Exercise Types */}
+            <ExerciseTypeSelector selected={exerciseTypes} onChange={setExerciseTypes} compact />
 
             {/* Duration */}
             <div className="space-y-2">
-              <Label>Διάρκεια</Label>
+              <Label htmlFor="exam-duration">Διάρκεια</Label>
               <div className="flex items-center gap-2">
                 <Input
+                  id="exam-duration"
                   type="number"
                   min={30}
                   max={180}
@@ -477,113 +555,51 @@ const ExamGenerator: React.FC = () => {
               </div>
             </div>
 
-            {/* Difficulty */}
-            <div className="space-y-2 pt-1">
-              <div className="flex items-center justify-between">
-                <Label>Βαθμός Δυσκολίας</Label>
-                <div className="flex bg-muted rounded-md p-0.5">
-                  <button
-                    onClick={() => setDifficultyMode('simple')}
-                    className={cn(
-                      "text-[10px] font-medium px-2 py-0.5 rounded-sm transition-all",
-                      difficultyMode === 'simple' ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    Απλός
-                  </button>
-                  <button
-                    onClick={() => setDifficultyMode('advanced')}
-                    className={cn(
-                      "text-[10px] font-medium px-2 py-0.5 rounded-sm transition-all",
-                      difficultyMode === 'advanced' ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    Σύνθετος
-                  </button>
-                </div>
-              </div>
-
-              {difficultyMode === 'simple' ? (
-                <DifficultySlider value={difficulty} onChange={setDifficulty} />
-              ) : (
-                <DifficultyDistributionSelector value={difficultyDist} onChange={setDifficultyDist} />
-              )}
-            </div>
-
-            {/* Exercise Types */}
-            <ExerciseTypeSelector selected={exerciseTypes} onChange={setExerciseTypes} />
-
-            {/* Question Count — only visible in global mode */}
-            {topicMode === 'global' && (
-              <div className="space-y-2">
-                <Label>Πλήθος Θεμάτων ({questionCount})</Label>
-                <div className="flex items-center gap-4">
-                  <input
-                    type="range"
-                    min="1"
-                    max="6"
-                    step="1"
-                    value={questionCount}
-                    onChange={(e) => setQuestionCount(Number(e.target.value))}
-                    className="flex-1 accent-primary h-2 bg-secondary rounded-lg appearance-none cursor-pointer"
-                  />
-                  <span className="text-sm font-medium w-4 text-center">{questionCount}</span>
-                </div>
-              </div>
-            )}
-            {topicMode === 'per-question' && (
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <span className="font-medium">Πλήθος Θεμάτων:</span>
-                <span className="text-foreground font-semibold">{questionTopics.length}</span>
-                <span>(διαχείριση από τη λίστα παραπάνω)</span>
-              </div>
-            )}
-
             {/* Options */}
-            <div className="space-y-3 pt-3 border-t border-border">
-              <Label className="text-muted-foreground text-xs uppercase tracking-wider font-semibold">Επιλογές</Label>
+            <div className="space-y-2 pt-2 border-t border-border">
+              <Label className="text-muted-foreground text-xs font-medium">Επιλογές</Label>
 
-              <label className="flex items-center gap-3 cursor-pointer group">
+              <label className="flex min-h-10 items-center gap-2.5 cursor-pointer group">
                 <input
                   type="checkbox"
                   checked={includeVariants}
-                  onChange={(e) => { setIncludeVariants(e.target.checked); setTimeout(refreshAgents, 0); }}
-                  className="accent-primary w-4 h-4 rounded border-gray-300"
+                  onChange={(e) => setIncludeVariants(e.target.checked)}
+                  className="accent-primary w-4 h-4 rounded border-input"
                 />
-                <Copy size={14} className="text-blue-500" />
+                <Copy size={14} className="text-muted-foreground" aria-hidden="true" />
                 <span className="text-sm group-hover:text-foreground text-muted-foreground transition-colors">Παραλλαγές (Ομάδες Α/Β)</span>
               </label>
 
-              <label className="flex items-center gap-3 cursor-pointer group">
+              <label className="flex min-h-10 items-center gap-2.5 cursor-pointer group">
                 <input
                   type="checkbox"
                   checked={includeRubric}
-                  onChange={(e) => { setIncludeRubric(e.target.checked); setTimeout(refreshAgents, 0); }}
-                  className="accent-primary w-4 h-4 rounded border-gray-300"
+                  onChange={(e) => setIncludeRubric(e.target.checked)}
+                  className="accent-primary w-4 h-4 rounded border-input"
                 />
-                <Clock size={14} className="text-emerald-500" />
+                <ClipboardList size={14} className="text-muted-foreground" aria-hidden="true" />
                 <span className="text-sm group-hover:text-foreground text-muted-foreground transition-colors">Οδηγός Βαθμολόγησης</span>
               </label>
 
-              <label className="flex items-center gap-3 cursor-pointer group">
+              <label className="flex min-h-10 items-center gap-2.5 cursor-pointer group">
                 <input
                   type="checkbox"
                   checked={includeMultiMethod}
-                  onChange={(e) => { setIncludeMultiMethod(e.target.checked); setTimeout(refreshAgents, 0); }}
-                  className="accent-primary w-4 h-4 rounded border-gray-300"
+                  onChange={(e) => setIncludeMultiMethod(e.target.checked)}
+                  className="accent-primary w-4 h-4 rounded border-input"
                 />
-                <div className="w-3.5 h-3.5 flex items-center justify-center font-bold text-xs text-purple-500">M</div>
+                <Layers size={14} className="text-muted-foreground" aria-hidden="true" />
                 <span className="text-sm group-hover:text-foreground text-muted-foreground transition-colors">Πολλαπλές Μέθοδοι</span>
               </label>
 
-              <label className="flex items-center gap-3 cursor-pointer group">
+              <label className="flex min-h-10 items-center gap-2.5 cursor-pointer group">
                 <input
                   type="checkbox"
                   checked={style === 'panhellenic'}
-                  onChange={(e) => { setStyle(e.target.checked ? 'panhellenic' : 'standard'); setTimeout(refreshAgents, 0); }}
-                  className="accent-primary w-4 h-4 rounded border-gray-300"
+                  onChange={(e) => setStyle(e.target.checked ? 'panhellenic' : 'standard')}
+                  className="accent-primary w-4 h-4 rounded border-input"
                 />
-                <div className="w-3.5 h-3.5 flex items-center justify-center font-bold text-xs text-blue-500">P</div>
+                <GraduationCap size={14} className="text-muted-foreground" aria-hidden="true" />
                 <span className="text-sm group-hover:text-foreground text-muted-foreground transition-colors">Πανελλήνιο Πρότυπο</span>
               </label>
             </div>
@@ -592,33 +608,55 @@ const ExamGenerator: React.FC = () => {
             <TemplateConfigurator config={templateConfig} onChange={pipeline.setTemplateConfig} />
           </div>
 
-          <div className="space-y-2">
-            <Label className="text-muted-foreground text-xs uppercase tracking-wider font-semibold">AI Agents Working</Label>
-            <div className="grid gap-2">
-              {agents.map(agent => <AgentCard key={agent.id} agent={agent} />)}
-            </div>
+          {/* Pipeline Stages */}
+          <div className="space-y-2 pt-3 border-t border-border" ref={agentsRef}>
+            <button
+              type="button"
+              onClick={() => setAgentsOpen(!agentsOpen)}
+              aria-expanded={agentsOpen}
+              className="flex min-h-10 items-center justify-between w-full group"
+            >
+              <span className="text-muted-foreground text-xs font-medium flex items-center gap-1.5">
+                <Bot size={12} aria-hidden="true" /> Στάδια Δημιουργίας
+              </span>
+              <span className="flex items-center gap-2">
+                {!agentsOpen && <span className="text-xs text-muted-foreground">{agents.length} βήματα</span>}
+                <ChevronDown size={14} className={cn('text-muted-foreground transition-transform', agentsOpen && 'rotate-180')} aria-hidden="true" />
+              </span>
+            </button>
+            {agentsOpen && (
+              <div className="grid gap-2">
+                {agents.map(agent => <AgentCard key={agent.id} agent={agent} />)}
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="p-4 border-t border-border bg-background/50 backdrop-blur space-y-3">
+        <div className="p-4 border-t border-border bg-card space-y-2.5">
           <Button
-            onClick={simulateAgentWorkflow}
-            disabled={loading}
-            className="w-full gap-2 h-12 text-base shadow-lg shadow-primary/25"
+            onClick={() => { setMobileView('preview'); void handleGenerateExam(); }}
+            disabled={loading || !hasTopic}
+            className="w-full gap-2 h-11 text-sm font-medium"
           >
-            {loading ? <RefreshCw className="animate-spin h-4 w-4" /> : <Wand2 className="h-4 w-4" />}
-            {loading ? "Generative AI Working..." : "Δημιουργία Διαγωνίσματος"}
+            {loading ? <RefreshCw className="animate-spin h-4 w-4" aria-hidden="true" /> : <FilePlus2 className="h-4 w-4" aria-hidden="true" />}
+            {loading ? 'Δημιουργία...' : 'Δημιουργία Διαγωνίσματος'}
           </Button>
+          {!hasTopic && !loading && (
+            <p className="text-xs text-muted-foreground text-center" role="status">
+              Επιλέξτε ύλη ή εισάγετε θέμα για να συνεχίσετε.
+            </p>
+          )}
           <Button
-            variant="secondary"
+            variant="outline"
             onClick={() => setBankModalOpen(true)}
-            className="w-full gap-2 h-10 text-sm border-dashed border-2 hover:border-solid transition-all"
+            className="w-full gap-2 h-10 text-sm"
           >
-            <BookOpen className="h-4 w-4 text-blue-500" />
+            <BookOpen className="h-4 w-4" aria-hidden="true" />
             Προσθήκη από Τράπεζα
           </Button>
         </div>
       </div>
+
       <ExerciseBankModal
         open={bankModalOpen}
         onOpenChange={setBankModalOpen}
@@ -626,102 +664,109 @@ const ExamGenerator: React.FC = () => {
       />
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col bg-secondary/30">
+      <div className={cn('min-h-0 min-w-0 flex-1 flex flex-col bg-muted/30', mobileView === 'preview' ? 'flex' : 'hidden lg:flex')}>
         {/* Header */}
-        <div className="h-14 border-b border-border bg-background flex items-center justify-between px-6">
-          <div className="flex bg-muted rounded-md p-1">
-            <button
-              onClick={() => pipeline.setActiveTab('preview')}
-              className={cn("text-sm font-medium px-3 py-1 rounded-sm transition-all", activeTab === 'preview' ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground")}
-            >
-              Preview
-            </button>
-            <button
-              onClick={() => pipeline.setActiveTab('code')}
-              className={cn("text-sm font-medium px-3 py-1 rounded-sm transition-all", activeTab === 'code' ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground")}
-            >
-              Editor & PDF
-            </button>
-            <button
-              onClick={() => pipeline.setActiveTab('time')}
-              className={cn("text-sm font-medium px-3 py-1 rounded-sm transition-all flex items-center gap-1.5", activeTab === 'time' ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground")}
-            >
-              <Clock size={13} /> Χρόνος
-            </button>
-            <button
-              onClick={async () => {
-                pipeline.setActiveTab('flowchart');
-                if (!flowchartData && !flowchartLoading) {
-                  setFlowchartLoading(true);
-                  try {
-                    const currentTopic = useManualTopic ? manualTopic : topic;
-                    const data = await apiGenerateFlowchart({ topic: currentTopic, depth: 2 });
-                    setFlowchartData(data);
-                  } catch (err) {
-                    console.error('Flowchart generation failed:', err);
-                  } finally {
-                    setFlowchartLoading(false);
-                  }
+        <div className="min-h-14 h-auto border-b border-border bg-card flex flex-wrap items-center justify-between gap-2 px-3 py-2 xl:flex-nowrap xl:px-6">
+          <SegmentedControl
+            ariaLabel="Προβολή αποτελέσματος"
+            className="shrink-0"
+            value={activeTab}
+            onChange={async (tab) => {
+              pipeline.setActiveTab(tab);
+              if (tab === 'flowchart' && !flowchartData && !flowchartLoading) {
+                setFlowchartLoading(true);
+                try {
+                  const data = await apiGenerateFlowchart({ topic: resolveFlowchartTopic(), depth: 2 });
+                  setFlowchartData(data);
+                } catch (err) {
+                  console.error('Flowchart generation failed:', err);
+                  toast('Αποτυχία δημιουργίας διαγράμματος ροής.', 'error');
+                } finally {
+                  setFlowchartLoading(false);
+                }
+              }
+            }}
+            options={[
+              { value: 'preview', label: 'Προεπισκόπηση' },
+              { value: 'code', label: 'Επεξεργαστής & PDF' },
+              { value: 'time', label: 'Χρόνος', icon: <Clock size={13} aria-hidden="true" /> },
+              { value: 'flowchart', label: 'Διάγραμμα Ροής', icon: <GitBranch size={13} aria-hidden="true" /> },
+            ]}
+          />
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <ModelSelector
+              pagePath="/create"
+              taskType={getTaskTypeFromPath('/create')}
+              compact={true}
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2"
+              disabled={!exam}
+              onClick={() => {
+                if (exam && pipeline.handleSave(exam, { tags: exam.tags || [] })) {
+                  toast('Το διαγώνισμα αποθηκεύτηκε στη βιβλιοθήκη.', 'success');
                 }
               }}
-              className={cn("text-sm font-medium px-3 py-1 rounded-sm transition-all flex items-center gap-1.5", activeTab === 'flowchart' ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground")}
             >
-              <GitBranch size={13} /> Flowchart
-            </button>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" className="gap-2" disabled={!exam} onClick={() => {
-              if (pipeline.handleSave(exam)) {
-                toast('Το διαγώνισμα αποθηκεύτηκε στην βιβλιοθήκη!', 'success');
-              }
-            }}>
-              <Save className="h-4 w-4 text-emerald-600" /> Save Document
+              <Save className="h-4 w-4 text-muted-foreground" aria-hidden="true" /> Αποθήκευση
             </Button>
-            <Button variant="outline" size="sm" className="gap-2" disabled={!exam || exam.questions.length === 0} onClick={handleSaveAllQuestionsToBank}>
-              <BookOpen className="h-4 w-4 text-blue-600" /> Save All to Bank
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2"
+              disabled={!exam || exam.questions.length === 0}
+              onClick={handleSaveAllQuestionsToBank}
+            >
+              <BookOpen className="h-4 w-4 text-muted-foreground" aria-hidden="true" /> Αποθήκευση στην Τράπεζα
             </Button>
             <Button size="sm" className="gap-2" disabled={!exam} onClick={handleDownloadSource}>
-              <Download className="h-4 w-4" /> Export LaTeX
+              <Download className="h-4 w-4" aria-hidden="true" /> Εξαγωγή LaTeX
             </Button>
           </div>
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-auto p-8 flex justify-center">
+        <div className="min-h-0 flex-1 overflow-auto p-4 flex justify-center sm:p-8">
           {!exam && !loading && (
             <div className="flex flex-col items-center justify-center h-full text-muted-foreground max-w-md text-center">
-              <div className="w-16 h-16 rounded-2xl bg-secondary flex items-center justify-center mb-4">
-                <Clock className="h-8 w-8 opacity-50" />
+              <div className="w-14 h-14 rounded-lg border border-border bg-card flex items-center justify-center mb-4">
+                <FileText className="h-4 w-4 opacity-60" aria-hidden="true" />
               </div>
-              <h3 className="text-lg font-semibold text-foreground">Έτοιμο για Δημιουργία</h3>
-              <p className="text-sm mt-2">Επιλέξτε παραμέτρους από την sidebar και πατήστε δημιουργία για να ενεργοποιήσετε τους EduTeX Agents.</p>
+              <h2 className="text-lg font-medium text-foreground">Έτοιμο για Δημιουργία</h2>
+              <p className="text-sm mt-2">
+                Επιλέξτε ύλη, δυσκολία και πλήθος θεμάτων από τις ρυθμίσεις και πατήστε Δημιουργία Διαγωνίσματος.
+              </p>
             </div>
           )}
 
           {loading && !exam && (
             <div className="flex flex-col items-center justify-center h-full space-y-4">
-              <div className="relative w-20 h-20">
-                <div className="absolute inset-0 rounded-full border-4 border-secondary" />
-                <div className="absolute inset-0 rounded-full border-4 border-primary border-t-transparent animate-spin" />
-              </div>
-              <p className="text-muted-foreground font-medium animate-pulse">Generative AI Reasoning...</p>
+              <div className="w-10 h-10 rounded-full border-2 border-secondary border-t-primary animate-spin" />
+              <p className="text-sm text-muted-foreground font-medium">Δημιουργία διαγωνίσματος...</p>
             </div>
           )}
 
           {exam && activeTab === 'code' && (
-            <div className="w-full h-full bg-background border rounded-md overflow-hidden flex flex-col">
-              <div className="flex flex-row items-center justify-between p-2 border-b bg-card">
-                <span className="font-semibold text-sm px-4">LaTeX Editor & PDF Output</span>
+            <div className="w-full h-full bg-card border border-border rounded-md overflow-hidden flex flex-col">
+              <div className="flex flex-row items-center justify-between p-2 border-b border-border bg-card">
+                <span className="font-medium text-sm px-3">Κώδικας LaTeX</span>
                 <div className="flex items-center gap-2">
-                  <Button variant="outline" size="sm" className="gap-2" onClick={async () => {
-                    if (await pipeline.handleCopyLatex(exam)) {
-                      toast('Αντιγράφηκε!', 'success');
-                    }
-                  }}>
-                    <Copy size={16} /> Αντιγραφή
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-2"
+                    onClick={async () => {
+                      if (await pipeline.handleCopyLatex(exam)) {
+                        toast('Αντιγράφηκε.', 'success');
+                      }
+                    }}
+                  >
+                    <Copy size={16} aria-hidden="true" /> Αντιγραφή
                   </Button>
                   <Button variant="outline" size="sm" className="gap-2" onClick={() => pipeline.setFixerOpen(true)}>
-                    <Wrench size={16} /> Fix
+                    <Wrench size={16} aria-hidden="true" /> Διόρθωση
                   </Button>
                 </div>
               </div>
@@ -750,9 +795,16 @@ const ExamGenerator: React.FC = () => {
           {exam && activeTab === 'preview' && (
             <PdfPreview
               exam={exam}
-              onExamChange={setExam}
+              onExamChange={(updatedExam) => {
+                setExam(updatedExam);
+                setCustomTags(updatedExam.tags || []);
+                if (updatedExam.templateConfig) pipeline.setTemplateConfig(updatedExam.templateConfig);
+              }}
               templateConfig={templateConfig}
-              onConfigChange={pipeline.setTemplateConfig}
+              onConfigChange={(config) => {
+                pipeline.setTemplateConfig(config);
+                if (exam) setExam({ ...exam, templateConfig: config });
+              }}
               onSaveQuestion={handleSaveSingleQuestionToBank}
             />
           )}
@@ -760,7 +812,9 @@ const ExamGenerator: React.FC = () => {
           {exam && activeTab === 'time' && (
             <Card className="w-full max-w-2xl h-fit">
               <CardHeader>
-                <CardTitle className="flex items-center gap-2"><Clock className="w-5 h-5" /> Ανάλυση Χρόνου</CardTitle>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <Clock className="w-4 h-4" aria-hidden="true" /> Ανάλυση Χρόνου
+                </CardTitle>
               </CardHeader>
               <CardContent>
                 <TimeCalibration questions={exam.questions} totalMinutes={duration} />
@@ -770,21 +824,31 @@ const ExamGenerator: React.FC = () => {
 
           {exam && activeTab === 'flowchart' && (
             <Card className="w-full max-w-4xl h-fit">
-              <CardHeader className="flex flex-row items-center justify-between py-4 border-b">
-                <CardTitle className="flex items-center gap-2 text-base"><GitBranch className="w-5 h-5" /> Flowchart Επίλυσης</CardTitle>
-                <Button variant="outline" size="sm" onClick={async () => {
-                  setFlowchartData(null);
-                  setFlowchartLoading(true);
-                  try {
-                    const currentTopic = useManualTopic ? manualTopic : topic;
-                    const data = await apiGenerateFlowchart({ topic: currentTopic, depth: 2 });
-                    setFlowchartData(data);
-                  } catch (err) { console.error(err); } finally { setFlowchartLoading(false); }
-                }}>
-                  <RefreshCw className={cn("w-4 h-4 mr-2", flowchartLoading && "animate-spin")} /> Regenerate
+              <CardHeader className="flex flex-row items-center justify-between py-4 border-b border-border">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <GitBranch className="w-4 h-4" aria-hidden="true" /> Διάγραμμα Επίλυσης
+                </CardTitle>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={async () => {
+                    setFlowchartData(null);
+                    setFlowchartLoading(true);
+                    try {
+                      const data = await apiGenerateFlowchart({ topic: resolveFlowchartTopic(), depth: 2 });
+                      setFlowchartData(data);
+                    } catch (err) {
+                      console.error(err);
+                      toast('Αποτυχία δημιουργίας διαγράμματος ροής.', 'error');
+                    } finally {
+                      setFlowchartLoading(false);
+                    }
+                  }}
+                >
+                  <RefreshCw className={cn('w-4 h-4 mr-2', flowchartLoading && 'animate-spin')} aria-hidden="true" /> Επαναδημιουργία
                 </Button>
               </CardHeader>
-              <CardContent className="p-6 bg-slate-50 dark:bg-slate-900/50">
+              <CardContent className="p-6 bg-muted/30">
                 {flowchartLoading && (
                   <div className="flex items-center justify-center py-16">
                     <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
@@ -795,19 +859,22 @@ const ExamGenerator: React.FC = () => {
                 )}
                 {!flowchartLoading && flowchartData?.steps?.length > 0 && (
                   <div className="mt-6 border-t border-border pt-4 space-y-2">
-                    <h4 className="text-sm font-semibold text-muted-foreground">Βήματα Επίλυσης</h4>
-                    {flowchartData.steps.map((step: any, i: number) => (
-                      <div key={i} className="flex gap-2 items-start text-sm">
-                        <span className="w-5 h-5 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">{i + 1}</span>
-                        <div><span className="font-medium">{step.label}</span>{step.description && <span className="text-muted-foreground"> — {step.description}</span>}</div>
+                    <h3 className="text-sm font-medium text-muted-foreground">Βήματα Επίλυσης</h3>
+                    {flowchartData.steps.map((step, i) => (
+                      <div key={`${step.label}-${i}`} className="flex gap-2 items-start text-sm">
+                        <span className="w-5 h-5 rounded-full bg-primary/10 text-primary text-xs font-medium flex items-center justify-center shrink-0 mt-0.5">{i + 1}</span>
+                        <div>
+                          <span className="font-medium">{step.label}</span>
+                          {step.description && <span className="text-muted-foreground">: {step.description}</span>}
+                        </div>
                       </div>
                     ))}
                   </div>
                 )}
                 {!flowchartLoading && !flowchartData && (
                   <div className="text-center py-16 text-muted-foreground">
-                    <GitBranch className="w-12 h-12 mx-auto mb-3 opacity-20" />
-                    <p>Πατήστε το tab ξανά για να δημιουργηθεί flowchart.</p>
+                    <GitBranch className="w-4 h-4 mx-auto mb-3 opacity-20" aria-hidden="true" />
+                    <p>Δεν ήταν δυνατή η δημιουργία του διαγράμματος. Πατήστε Επαναδημιουργία για νέα προσπάθεια.</p>
                   </div>
                 )}
               </CardContent>
@@ -815,7 +882,7 @@ const ExamGenerator: React.FC = () => {
           )}
         </div>
       </div>
-    </div >
+    </div>
   );
 };
 

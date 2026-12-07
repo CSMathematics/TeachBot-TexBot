@@ -10,7 +10,8 @@ export default defineConfig(({ mode }) => {
       host: '0.0.0.0',
       proxy: {
         '/api': {
-          target: 'http://localhost:3001',
+          // Python agent backend (EduTeX_Agents/api/main.py)
+          target: 'http://localhost:8000',
           changeOrigin: true,
           secure: false,
         }
@@ -25,6 +26,7 @@ export default defineConfig(({ mode }) => {
       alias: {
         '@': path.resolve(__dirname, '.'),
       }
-    }
+    },
+    // pdfjs-dist is bundled and code-split via dynamic import in pdfParserBrowser.ts
   };
 });

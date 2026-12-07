@@ -1,23 +1,43 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { Search, Grid3x3, List, BookOpen, FileText, Download, Copy, Trash2, Plus, Calendar } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { Card, CardContent, Button, Input, Select, Badge, Dialog, DialogContent } from '../components/ui';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { Search, Grid3x3, List, BookOpen, FileText, Download, Copy, Trash2, Plus, X, Archive, MoreHorizontal } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Card, CardContent, Button, Input, Select } from '../components/ui';
 import PdfPreview from '../components/PdfPreview';
 import { cn } from '../lib/utils';
 import { generateLatexFromExam } from '../lib/latexGenerator';
-import { getLibrary, deleteExam, duplicateExam } from '../services/storageService';
+import { getLibrary, deleteExam, duplicateExam, saveExam } from '../services/storageService';
+import { saveBankExercise, updateBankExerciseFromQuestion } from '../services/exerciseBankStorage';
+import { useExamAutosave } from '../hooks/useExamAutosave';
 import { TemplateConfig, DEFAULT_TEMPLATE_CONFIG } from '../services/templateService';
 import { Exam } from '../types';
 import { useToast } from '../components/Toast';
 
+// Gradebook-style difficulty mark: three dots, filled up to the level
+const DifficultyMark: React.FC<{ value: number; className?: string }> = ({ value, className }) => {
+    const level = value < 33 ? 1 : value < 66 ? 2 : 3;
+    const label = level === 1 ? 'Εύκολο' : level === 2 ? 'Μέτριο' : 'Δύσκολο';
+    return (
+        <span className={cn("inline-flex items-center gap-2 text-xs text-muted-foreground", className)}>
+            <span className="flex items-center gap-0.5" aria-hidden="true">
+                {[1, 2, 3].map(i => (
+                    <span key={i} className={cn("w-1.5 h-1.5 rounded-full", i <= level ? "bg-foreground/60" : "bg-foreground/15")} />
+                ))}
+            </span>
+            {label}
+        </span>
+    );
+};
+
 const Library: React.FC = () => {
     const { toast } = useToast();
+    const [searchParams, setSearchParams] = useSearchParams();
     const [items, setItems] = useState<Exam[]>([]);
     const [search, setSearch] = useState('');
     const [typeFilter, setTypeFilter] = useState<'all' | 'exam' | 'worksheet'>('all');
     const [difficultyFilter, setDifficultyFilter] = useState<string>('all');
     const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
     const [selectedExam, setSelectedExam] = useState<Exam | null>(null);
+    const { status: saveStatus, saveNow } = useExamAutosave(selectedExam);
 
     const loadLibrary = () => {
         const data = getLibrary();
@@ -30,16 +50,31 @@ const Library: React.FC = () => {
         return () => window.removeEventListener('library-updated', loadLibrary);
     }, []);
 
+    const requestedExamId = searchParams.get('id');
+    useEffect(() => {
+        if (!requestedExamId || selectedExam) return;
+        const match = items.find(item => item.id === requestedExamId);
+        if (match) {
+            setSelectedExam(match);
+            setTemplateConfig(match.templateConfig || DEFAULT_TEMPLATE_CONFIG);
+        }
+    }, [requestedExamId, items, selectedExam]);
+
     const handleDelete = (e: React.MouseEvent, id: string) => {
         e.stopPropagation();
-        if (confirm('Are you sure you want to delete this item?')) {
+        if (confirm('Διαγραφή αυτού του στοιχείου από τη βιβλιοθήκη;')) {
             deleteExam(id);
+            if (selectedExam?.id === id) {
+                setSelectedExam(null);
+            }
+            toast('Το στοιχείο διαγράφηκε.', 'success');
         }
     };
 
     const handleDuplicate = (e: React.MouseEvent, id: string) => {
         e.stopPropagation();
         duplicateExam(id);
+        toast('Δημιουργήθηκε αντίγραφο.', 'success');
     };
 
     const handleDownload = (e: React.MouseEvent, item: Exam) => {
@@ -49,34 +84,56 @@ const Library: React.FC = () => {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        // Clean filename
         const filename = item.title.replace(/[^a-zA-Z0-9\u0370-\u03FF\s-_]/g, '').trim() || 'exam';
         a.download = `${filename}.tex`;
         a.click();
         URL.revokeObjectURL(url);
     };
 
-    const handleSaveSingleQuestionToBank = async (q: any) => {
+    const handleSaveSingleQuestionToBank = async (q: any, updateExisting = false) => {
         try {
-            const data = {
-                title: `Άσκηση από Βιβλιοθήκη`,
+            const fallbackSyllabusId = selectedExam?.questions?.find(
+                (item: any) => item.syllabusId && item.syllabusId !== 'mock'
+            )?.syllabusId;
+            const topicId = (q.syllabusId && q.syllabusId !== 'mock' ? q.syllabusId : null)
+                || (q.parentId && q.parentId !== 'mock' ? q.parentId : null)
+                || fallbackSyllabusId
+                || null;
+
+            if (updateExisting && q.bankExerciseId) {
+                updateBankExerciseFromQuestion(q.bankExerciseId, q);
+                toast('Η συνδεδεμένη άσκηση ενημερώθηκε στην Τράπεζα.', 'success');
+                return;
+            }
+
+            // “Αποθήκευση ως νέα άσκηση” always creates a fresh bank record —
+            // it never overwrites an existing linked exercise.
+            const saved = saveBankExercise({
+                title: selectedExam?.title ? `Άσκηση από Βιβλιοθήκη (${selectedExam.title})` : 'Άσκηση από Βιβλιοθήκη',
                 content: q.content,
                 difficulty: q.difficulty === 'Easy' ? 1 : q.difficulty === 'Medium' ? 3 : 5,
                 typeId: null,
                 hasSolution: !!q.solution,
-                solution: q.solution,
-                tags: q.tags || [],
+                solution: q.solution || '',
+                tags: Array.isArray(q.tags) ? q.tags : [],
                 isPublic: false,
                 ownerId: 'user_1',
-                topicId: q.syllabusId && q.syllabusId !== 'mock' ? q.syllabusId : null,
-            };
-            const res = await fetch('/api/exercises', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(data)
+                topicId,
             });
-            if (!res.ok) throw new Error('Αποτυχία αποθήκευσης');
-            toast('Η άσκηση αποθηκεύτηκε στην Τράπεζα!', 'success');
+            if (selectedExam && q.id) {
+                const linkedExam = {
+                    ...selectedExam,
+                    questions: selectedExam.questions.map(question => question.id === q.id
+                        ? { ...question, bankExerciseId: saved.id }
+                        : question),
+                };
+                setSelectedExam(linkedExam);
+                setItems(prev => prev.map(item => item.id === linkedExam.id ? linkedExam : item));
+                saveExam(linkedExam);
+            }
+            toast(q.bankExerciseId
+                ? 'Δημιουργήθηκε νέα άσκηση στην Τράπεζα και το έγγραφο συνδέθηκε με αυτήν.'
+                : 'Η άσκηση αποθηκεύτηκε στην Τράπεζα και συνδέθηκε με το έγγραφο.', 'success');
         } catch (e: any) {
             toast(e.message, 'error');
         }
@@ -87,9 +144,7 @@ const Library: React.FC = () => {
             const itemType = item.type || 'exam';
             if (typeFilter !== 'all' && itemType !== typeFilter) return false;
 
-            // Map numeric difficulty to string for filter if needed, or update filter logic
-            // For now, let's assume difficultyFilter matches string representation if stored as string?
-            // Actually stored as number 0-100.
+            // Difficulty is stored as a number 0-100; map it to the filter labels
             if (difficultyFilter !== 'all') {
                 const diffLabel = item.difficulty < 33 ? 'Εύκολο' : item.difficulty < 66 ? 'Μέτριο' : 'Δύσκολο';
                 if (diffLabel !== difficultyFilter) return false;
@@ -108,6 +163,12 @@ const Library: React.FC = () => {
     const examCount = items.filter(i => (i.type || 'exam') === 'exam').length;
     const worksheetCount = items.filter(i => i.type === 'worksheet').length;
 
+    const typeFilters = [
+        { key: 'all' as const, label: 'Σύνολο αρχείων', count: items.length, icon: Archive },
+        { key: 'exam' as const, label: 'Εξετάσεις', count: examCount, icon: BookOpen },
+        { key: 'worksheet' as const, label: 'Φυλλάδια', count: worksheetCount, icon: FileText },
+    ];
+
     const formatDate = (d: string) => {
         try {
             const date = new Date(d);
@@ -115,15 +176,37 @@ const Library: React.FC = () => {
         } catch { return '-'; }
     };
 
-    const getDifficultyLabel = (val: number) => {
-        if (val < 33) return { label: 'Εύκολο', variant: 'secondary' as const };
-        if (val < 66) return { label: 'Μέτριο', variant: 'outline' as const };
-        return { label: 'Δύσκολο', variant: 'destructive' as const };
-    };
-
     const [previewWidth, setPreviewWidth] = useState(850);
+    const [workspaceWidth, setWorkspaceWidth] = useState(0);
+    const [libraryPaneWidth, setLibraryPaneWidth] = useState(0);
     const [isResizing, setIsResizing] = useState(false);
+    const workspaceRef = useRef<HTMLDivElement>(null);
+    const libraryPaneRef = useRef<HTMLDivElement>(null);
     const [templateConfig, setTemplateConfig] = useState<TemplateConfig>(DEFAULT_TEMPLATE_CONFIG);
+    const compactLibrary = libraryPaneWidth > 0 && libraryPaneWidth < 760;
+    const minimalLibrary = libraryPaneWidth > 0 && libraryPaneWidth < 520;
+
+    useEffect(() => {
+        const workspace = workspaceRef.current;
+        const libraryPane = libraryPaneRef.current;
+        if (!workspace || !libraryPane || typeof ResizeObserver === 'undefined') return;
+
+        const observer = new ResizeObserver(() => {
+            setWorkspaceWidth(workspace.clientWidth);
+            setLibraryPaneWidth(libraryPane.clientWidth);
+        });
+        observer.observe(workspace);
+        observer.observe(libraryPane);
+        setWorkspaceWidth(workspace.clientWidth);
+        setLibraryPaneWidth(libraryPane.clientWidth);
+        return () => observer.disconnect();
+    }, []);
+
+    useEffect(() => {
+        if (workspaceWidth <= 0) return;
+        const maxPreviewWidth = Math.max(320, workspaceWidth - 260);
+        setPreviewWidth(current => Math.min(current, maxPreviewWidth));
+    }, [workspaceWidth]);
 
     const startResizing = React.useCallback((e: React.MouseEvent) => {
         e.preventDefault();
@@ -136,9 +219,11 @@ const Library: React.FC = () => {
 
     const resize = React.useCallback(
         (mouseMoveEvent: MouseEvent) => {
-            if (isResizing) {
-                const newWidth = window.innerWidth - mouseMoveEvent.clientX;
-                if (newWidth > 400 && newWidth < window.innerWidth - 300) {
+            if (isResizing && workspaceRef.current) {
+                const bounds = workspaceRef.current.getBoundingClientRect();
+                const newWidth = bounds.right - mouseMoveEvent.clientX;
+                const maxPreviewWidth = Math.max(320, bounds.width - 260);
+                if (newWidth >= 320 && newWidth <= maxPreviewWidth) {
                     setPreviewWidth(newWidth);
                 }
             }
@@ -163,72 +248,176 @@ const Library: React.FC = () => {
         };
     }, [resize, stopResizing, isResizing]);
 
+    const rowActions = (item: Exam, compact = false) => compact ? (
+        <details className="group/actions relative shrink-0">
+            <summary
+                aria-label={`Ενέργειες για ${item.title}`}
+                title="Ενέργειες εγγράφου"
+                className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"
+            >
+                <MoreHorizontal size={18} aria-hidden="true" />
+            </summary>
+            <div className="absolute right-0 top-full z-30 mt-1 flex gap-1 rounded-lg border border-border bg-popover p-1 shadow-lg">
+                <Button type="button" variant="ghost" size="icon" className="h-10 w-10" onClick={(e) => handleDownload(e, item)} aria-label={`Λήψη LaTeX για ${item.title}`} title="Λήψη LaTeX">
+                    <Download size={16} aria-hidden="true" />
+                </Button>
+                <Button type="button" variant="ghost" size="icon" className="h-10 w-10" onClick={(e) => handleDuplicate(e, item.id)} aria-label={`Δημιουργία αντιγράφου για ${item.title}`} title="Δημιουργία αντιγράφου">
+                    <Copy size={16} aria-hidden="true" />
+                </Button>
+                <Button type="button" variant="ghost" size="icon" className="h-10 w-10 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={(e) => handleDelete(e, item.id)} aria-label={`Διαγραφή ${item.title}`} title="Διαγραφή">
+                    <Trash2 size={16} aria-hidden="true" />
+                </Button>
+            </div>
+        </details>
+    ) : (
+        <div className="flex shrink-0 gap-1 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+            <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                onClick={(e) => handleDownload(e, item)}
+                aria-label={`Λήψη LaTeX για ${item.title}`}
+                title="Λήψη LaTeX"
+            >
+                <Download size={16} aria-hidden="true" />
+            </Button>
+            <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                onClick={(e) => handleDuplicate(e, item.id)}
+                aria-label={`Δημιουργία αντιγράφου για ${item.title}`}
+                title="Δημιουργία αντιγράφου"
+            >
+                <Copy size={16} aria-hidden="true" />
+            </Button>
+            <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                onClick={(e) => handleDelete(e, item.id)}
+                aria-label={`Διαγραφή ${item.title}`}
+                title="Διαγραφή"
+            >
+                <Trash2 size={16} aria-hidden="true" />
+            </Button>
+        </div>
+    );
+
     return (
-        <div className={cn(
-            "flex h-screen w-full overflow-hidden bg-background",
+        <div ref={workspaceRef} className={cn(
+            "flex h-full w-full min-w-0 overflow-hidden bg-background relative",
             isResizing && "select-none"
         )}>
-            {/* Left Pane: Sidebar List */}
-            <div className={cn(
-                "flex-1 flex flex-col overflow-y-auto transition-all duration-75 custom-scrollbar",
-                selectedExam ? "" : "w-full"
-            )} style={{ marginRight: selectedExam ? 0 : 0 }}>
-                <div className="p-8 max-w-[1600px] w-full mx-auto space-y-8">
-                    {/* Header */}
-                    <header className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-                        <div>
-                            <h1 className="text-3xl font-bold tracking-tight">Βιβλιοθήκη</h1>
-                            <p className="text-muted-foreground mt-1">Ιστορικό εξετάσεων και φυλλαδίων — {items.length} αρχεία</p>
+            <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+                <div
+                    ref={libraryPaneRef}
+                    className={cn(
+                        "mx-auto w-full max-w-[1600px] space-y-6",
+                        compactLibrary ? "p-3" : "p-4 sm:p-6 xl:p-8"
+                    )}
+                >
+                    <header className={cn(
+                        "flex gap-3",
+                        minimalLibrary ? "flex-row items-center justify-between" : compactLibrary ? "flex-col" : "flex-col md:flex-row md:items-center md:justify-between"
+                    )}>
+                        <div className="min-w-0">
+                            <h1 className={cn("font-medium", minimalLibrary ? "text-xl" : compactLibrary ? "text-2xl" : "text-3xl")}>Βιβλιοθήκη</h1>
+                            <p className="mt-1 truncate text-sm text-muted-foreground" title={`Ιστορικό εξετάσεων και φυλλαδίων (${items.length} αρχεία)`}>
+                                {minimalLibrary ? `${items.length} αρχεία` : `Ιστορικό εξετάσεων και φυλλαδίων (${items.length} αρχεία)`}
+                            </p>
                         </div>
-                        <div className="flex gap-2">
+                        <div className={cn("flex flex-wrap gap-2", minimalLibrary && "gap-1")}>
                             <Link to="/create">
-                                <Button className="gap-2"><Plus size={16} /> Νέα Εξέταση</Button>
+                                <Button className={cn("gap-2", minimalLibrary && "h-10 w-10 px-0")} aria-label={minimalLibrary ? "Νέα Εξέταση" : undefined} title={minimalLibrary ? "Νέα Εξέταση" : undefined}>
+                                    <Plus size={16} aria-hidden="true" />
+                                    <span className={minimalLibrary ? "sr-only" : undefined}>Νέα Εξέταση</span>
+                                </Button>
                             </Link>
                             <Link to="/worksheet">
-                                <Button variant="outline" className="gap-2"><FileText size={16} /> Νέο Φυλλάδιο</Button>
+                                <Button variant="outline" className={cn("gap-2", minimalLibrary && "h-10 w-10 px-0")} aria-label={minimalLibrary ? "Νέο Φυλλάδιο" : undefined} title={minimalLibrary ? "Νέο Φυλλάδιο" : undefined}>
+                                    <FileText size={16} aria-hidden="true" />
+                                    <span className={minimalLibrary ? "sr-only" : undefined}>Νέο Φυλλάδιο</span>
+                                </Button>
                             </Link>
                         </div>
                     </header>
 
-                    {/* Stats Row */}
-                    <div className="grid grid-cols-3 gap-4">
-                        <Card className="cursor-pointer hover:border-primary/30 transition-all" onClick={() => setTypeFilter('all')}>
-                            <CardContent className="p-4 flex items-center gap-4">
-                                <div className="p-2.5 rounded-xl bg-primary/10 text-primary"><BookOpen className="w-5 h-5" /></div>
-                                <div>
-                                    <p className="text-2xl font-bold">{items.length}</p>
-                                    <p className="text-xs text-muted-foreground">Σύνολο Αρχείων</p>
-                                </div>
-                            </CardContent>
-                        </Card>
-                        <Card className={cn("cursor-pointer hover:border-cyan-500/30 transition-all", typeFilter === 'exam' && "border-cyan-500/40")} onClick={() => setTypeFilter(typeFilter === 'exam' ? 'all' : 'exam')}>
-                            <CardContent className="p-4 flex items-center gap-4">
-                                <div className="p-2.5 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400"><BookOpen className="w-5 h-5" /></div>
-                                <div>
-                                    <p className="text-2xl font-bold">{examCount}</p>
-                                    <p className="text-xs text-muted-foreground">Εξετάσεις</p>
-                                </div>
-                            </CardContent>
-                        </Card>
-                        <Card className={cn("cursor-pointer hover:border-orange-500/30 transition-all", typeFilter === 'worksheet' && "border-orange-500/40")} onClick={() => setTypeFilter(typeFilter === 'worksheet' ? 'all' : 'worksheet')}>
-                            <CardContent className="p-4 flex items-center gap-4">
-                                <div className="p-2.5 rounded-xl bg-orange-500/10 text-orange-600 dark:text-orange-400"><FileText className="w-5 h-5" /></div>
-                                <div>
-                                    <p className="text-2xl font-bold">{worksheetCount}</p>
-                                    <p className="text-xs text-muted-foreground">Φυλλάδια</p>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    </div>
+                    {minimalLibrary ? (
+                        <div className="flex max-w-full items-center gap-2 overflow-x-auto pb-1" role="group" aria-label="Φίλτρο τύπου εγγράφου">
+                            {typeFilters.map(f => {
+                                const active = typeFilter === f.key;
+                                const Icon = f.icon;
+                                const label = f.key === 'all' ? 'Όλα' : f.key === 'exam' ? 'Εξετάσεις' : 'Φυλλάδια';
+                                return (
+                                    <button
+                                        key={f.key}
+                                        type="button"
+                                        onClick={() => setTypeFilter(f.key === 'all' ? 'all' : typeFilter === f.key ? 'all' : f.key)}
+                                        aria-label={`${f.label}: ${f.count}`}
+                                        aria-pressed={active}
+                                        className={cn(
+                                            "inline-flex h-10 shrink-0 items-center gap-2 rounded-full border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                            active ? "border-primary/40 bg-accent text-foreground" : "border-border bg-card text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                                        )}
+                                    >
+                                        <Icon className="h-4 w-4" aria-hidden="true" />
+                                        <span>{label}</span>
+                                        <span className="tabular-nums">{f.count}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-3 gap-4">
+                            {typeFilters.map(f => {
+                                const active = typeFilter === f.key;
+                                const Icon = f.icon;
+                                return (
+                                    <button
+                                        key={f.key}
+                                        type="button"
+                                        onClick={() => setTypeFilter(f.key === 'all' ? 'all' : typeFilter === f.key ? 'all' : f.key)}
+                                        aria-pressed={active}
+                                        className={cn(
+                                            "flex min-w-0 items-center gap-3 rounded-xl border bg-card p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-4",
+                                            active ? "border-foreground/20 bg-accent" : "border-border hover:bg-accent/60"
+                                        )}
+                                    >
+                                        <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded bg-background/60 text-muted-foreground sm:flex">
+                                            <Icon className="h-4 w-4" aria-hidden="true" />
+                                        </span>
+                                        <span className="min-w-0">
+                                            <span className="block text-2xl font-medium leading-8 tabular-nums">{f.count}</span>
+                                            <span className="block text-xs leading-4 text-muted-foreground">{f.label}</span>
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
 
-                    {/* Filters Bar */}
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex items-center gap-3 flex-1">
-                            <div className="relative flex-1 max-w-sm">
-                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                                <Input placeholder="Αναζήτηση..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
+                    <div className={cn("flex gap-3", compactLibrary ? "flex-col" : "flex-col sm:flex-row sm:items-center sm:justify-between")}>
+                        <div className={cn("flex min-w-0 flex-1", minimalLibrary ? "items-center gap-2" : "items-center gap-3")}>
+                            <div className={cn("relative min-w-0 flex-1", minimalLibrary ? "max-w-none" : "max-w-sm")}>
+                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
+                                <Input
+                                    aria-label="Αναζήτηση στη βιβλιοθήκη"
+                                    placeholder={minimalLibrary ? "Αναζήτηση…" : "Αναζήτηση"}
+                                    value={search}
+                                    onChange={(e) => setSearch(e.target.value)}
+                                    className="pl-9"
+                                />
                             </div>
-                            <Select value={difficultyFilter} onChange={(e) => setDifficultyFilter(e.target.value)} className="w-36">
+                            <Select
+                                aria-label="Φίλτρο επιπέδου δυσκολίας"
+                                value={difficultyFilter}
+                                onChange={(e) => setDifficultyFilter(e.target.value)}
+                                className={cn("shrink-0", minimalLibrary ? "w-32" : "w-40")}
+                            >
                                 <option value="all">Όλα τα επίπεδα</option>
                                 <option value="Εύκολο">Εύκολο</option>
                                 <option value="Μέτριο">Μέτριο</option>
@@ -236,86 +425,98 @@ const Library: React.FC = () => {
                             </Select>
                         </div>
 
-                        <div className="flex bg-muted rounded-md p-1">
+                        <div className={cn("self-start rounded-lg bg-muted p-1", minimalLibrary ? "hidden" : "flex")} role="group" aria-label="Τρόπος προβολής">
                             <button
+                                type="button"
                                 onClick={() => setViewMode('grid')}
-                                className={cn("p-2 rounded-sm transition-all", viewMode === 'grid' ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground")}
+                                aria-label="Προβολή πλέγματος"
+                                aria-pressed={!minimalLibrary && viewMode === 'grid'}
+                                disabled={minimalLibrary}
+                                className={cn(
+                                    "min-h-10 min-w-10 rounded flex items-center justify-center transition-colors",
+                                    !minimalLibrary && viewMode === 'grid' ? "bg-foreground/10 text-foreground" : "text-muted-foreground hover:text-foreground",
+                                    minimalLibrary && "cursor-not-allowed opacity-50"
+                                )}
                             >
-                                <Grid3x3 size={16} />
+                                <Grid3x3 size={16} aria-hidden="true" />
                             </button>
                             <button
+                                type="button"
                                 onClick={() => setViewMode('list')}
-                                className={cn("p-2 rounded-sm transition-all", viewMode === 'list' ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground")}
+                                aria-label="Προβολή λίστας"
+                                aria-pressed={minimalLibrary || viewMode === 'list'}
+                                className={cn(
+                                    "min-h-10 min-w-10 rounded flex items-center justify-center transition-colors",
+                                    minimalLibrary || viewMode === 'list' ? "bg-foreground/10 text-foreground" : "text-muted-foreground hover:text-foreground"
+                                )}
                             >
-                                <List size={16} />
+                                <List size={16} aria-hidden="true" />
                             </button>
                         </div>
                     </div>
 
-                    {/* Content */}
-                    {viewMode === 'grid' ? (
+                    {viewMode === 'grid' && !minimalLibrary ? (
                         <div
-                            className="grid gap-4 bg-transparent transition-all"
-                            style={{ gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))" }}
+                            className={cn("grid", compactLibrary ? "gap-2" : "gap-4")}
+                            style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${compactLibrary ? '240px' : '280px'}), 1fr))` }}
                         >
                             {filtered.map(item => {
-                                const diff = getDifficultyLabel(item.difficulty);
                                 const isExam = (item.type || 'exam') === 'exam';
 
                                 return (
-                                    <Card key={item.id} className={cn(
-                                        "group hover:shadow-lg hover:-translate-y-1 transition-all duration-300 cursor-pointer border hover:border-primary/20",
-                                        selectedExam?.id === item.id ? "border-primary ring-1 ring-primary" : ""
-                                    )} onClick={() => setSelectedExam(item)}>
-                                        <CardContent className="p-5 space-y-4">
-                                            {/* Type Badge + Actions */}
-                                            <div className="flex items-center justify-between">
-                                                <Badge variant={isExam ? 'default' : 'secondary'} className="text-[10px]">
-                                                    {isExam ? '📝 Εξέταση' : '📄 Φυλλάδιο'}
-                                                </Badge>
-                                                <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                    <button onClick={(e) => handleDownload(e, item)} className="p-1.5 rounded-md hover:bg-secondary text-muted-foreground"><Download size={14} /></button>
-                                                    <button onClick={(e) => handleDuplicate(e, item.id)} className="p-1.5 rounded-md hover:bg-secondary text-muted-foreground"><Copy size={14} /></button>
-                                                    <Button onClick={(e) => handleDelete(e, item.id)} className="p-1.5 rounded-md hover:bg-destructive/10 text-destructive hover:text-destructive"><Trash2 size={14} /></Button>
+                                    <Card
+                                        key={item.id}
+                                        className={cn(
+                                            "group min-w-0 transition-colors border flex flex-col",
+                                            selectedExam?.id === item.id ? "border-primary ring-1 ring-primary/30" : "border-border hover:border-foreground/20"
+                                        )}
+                                    >
+                                        <CardContent className={cn("min-w-0 flex flex-1 flex-col", compactLibrary ? "space-y-3 p-3" : "space-y-4 p-5")}>
+                                            <div className="flex min-w-0 items-center justify-between gap-2">
+                                                <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                                                    {isExam ? (
+                                                        <BookOpen className="w-4 h-4" aria-hidden="true" />
+                                                    ) : (
+                                                        <FileText className="w-4 h-4" aria-hidden="true" />
+                                                    )}
+                                                    <span className="truncate">{isExam ? 'Εξέταση' : 'Φυλλάδιο'}</span>
+                                                </span>
+                                                {rowActions(item, compactLibrary)}
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => { setSelectedExam(item); setTemplateConfig(item.templateConfig || DEFAULT_TEMPLATE_CONFIG); }}
+                                                className="min-w-0 flex-1 space-y-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                            >
+                                                <div>
+                                                    <h3 className={cn("font-medium leading-snug text-foreground", compactLibrary ? "text-sm line-clamp-2 break-words" : "text-sm line-clamp-2")} title={item.title}>{item.title}</h3>
+                                                    <p className="mt-1 truncate text-xs text-muted-foreground" title={item.gradeLevel}>{item.gradeLevel}</p>
                                                 </div>
-                                            </div>
 
-                                            {/* Title */}
-                                            <div>
-                                                <h3 className="font-semibold text-sm leading-snug line-clamp-2" title={item.title}>{item.title}</h3>
-                                                <p className="text-xs text-muted-foreground mt-1">{item.gradeLevel}</p>
-                                            </div>
+                                                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                                                    <span className="font-mono tabular-nums">{formatDate(item.createdAt)}</span>
+                                                    <span className="font-mono tabular-nums">{item.questions?.length || 0} ερωτήσεις</span>
+                                                    <DifficultyMark value={item.difficulty} />
+                                                </div>
 
-                                            {/* Meta */}
-                                            <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
-                                                <span className="flex items-center gap-1"><Calendar size={10} /> {formatDate(item.createdAt)}</span>
-                                                <span>{item.questions?.length || 0} ερωτ.</span>
-                                                <Badge variant={diff.variant} className="text-[9px] px-1.5 py-0">
-                                                    {diff.label}
-                                                </Badge>
-                                            </div>
-
-                                            {/* Tags */}
-                                            <div className="flex flex-wrap gap-1">
-                                                {(item.tags || []).slice(0, 3).map(tag => (
-                                                    <span key={tag} className="text-[9px] bg-secondary px-1.5 py-0.5 rounded-full text-muted-foreground">
-                                                        {tag}
-                                                    </span>
-                                                ))}
-                                            </div>
-
-                                            {/* Agents used */}
-                                            <div className="flex items-center gap-1.5 pt-2 border-t border-border">
-                                                <span className="text-[9px] text-muted-foreground mr-1">Agents:</span>
-                                                {(item.agents || []).slice(0, 3).map(a => (
-                                                    <div key={a} title={a} className="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[8px] font-bold">
-                                                        {a.split('-').map(w => w[0]).join('').toUpperCase().slice(0, 2)}
+                                                {(item.tags || []).length > 0 && (
+                                                    <div className="flex flex-wrap gap-1">
+                                                        {(item.tags || []).slice(0, 3).map(tag => (
+                                                            <span key={tag} className="text-xs bg-muted px-2 py-0.5 rounded text-muted-foreground">
+                                                                {tag}
+                                                            </span>
+                                                        ))}
                                                     </div>
-                                                ))}
-                                                {(item.agents || []).length > 3 && (
-                                                    <span className="text-[9px] text-muted-foreground">+{item.agents!.length - 3}</span>
                                                 )}
-                                            </div>
+                                            </button>
+
+                                            {(item.agents || []).length > 0 && (
+                                                <div className="flex items-center justify-between gap-2 pt-3 border-t border-border text-xs text-muted-foreground">
+                                                    <span>Επιμέλεια</span>
+                                                    <span className="font-mono tabular-nums">{item.agents!.length} {item.agents!.length === 1 ? 'βοηθός' : 'βοηθοί'}</span>
+                                                </div>
+                                            )}
                                         </CardContent>
                                     </Card>
                                 );
@@ -324,45 +525,42 @@ const Library: React.FC = () => {
                     ) : (
                         <div className="space-y-2">
                             {filtered.map(item => {
-                                const diff = getDifficultyLabel(item.difficulty);
                                 const isExam = (item.type || 'exam') === 'exam';
 
                                 return (
-                                    <Card key={item.id} className="group hover:shadow-md transition-all cursor-pointer border hover:border-primary/20" onClick={() => setSelectedExam(item)}>
-                                        <CardContent className="p-4 flex items-center gap-4">
-                                            {/* Icon */}
-                                            <div className={cn(
-                                                "w-10 h-10 rounded-lg flex items-center justify-center shrink-0",
-                                                isExam ? "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400" : "bg-orange-500/10 text-orange-600 dark:text-orange-400"
-                                            )}>
-                                                {isExam ? <BookOpen className="w-5 h-5" /> : <FileText className="w-5 h-5" />}
-                                            </div>
+                                    <Card
+                                        key={item.id}
+                                        className={cn(
+                                            "group min-w-0 transition-colors border",
+                                            selectedExam?.id === item.id ? "border-primary ring-1 ring-primary/30" : "border-border hover:border-foreground/20"
+                                        )}
+                                    >
+                                        <CardContent className={cn("flex min-w-0 items-center", compactLibrary ? "gap-2 p-2" : "gap-4 p-4")}>
+                                            <button
+                                                type="button"
+                                                onClick={() => { setSelectedExam(item); setTemplateConfig(item.templateConfig || DEFAULT_TEMPLATE_CONFIG); }}
+                                                className={cn("flex min-w-0 flex-1 text-left rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", compactLibrary ? "items-start gap-2" : "items-center gap-4")}
+                                            >
+                                                <span className={cn("rounded-md bg-muted text-muted-foreground flex items-center justify-center shrink-0", compactLibrary ? "h-8 w-8" : "h-10 w-10")}>
+                                                    {isExam ? <BookOpen className="w-4 h-4" aria-hidden="true" /> : <FileText className="w-4 h-4" aria-hidden="true" />}
+                                                </span>
 
-                                            {/* Info */}
-                                            <div className="flex-1 min-w-0">
-                                                <div className="flex items-center gap-2">
-                                                    <h3 className="text-sm font-semibold truncate">{item.title}</h3>
-                                                    <Badge variant={diff.variant} className="text-[9px] px-1.5 py-0 shrink-0">
-                                                        {diff.label}
-                                                    </Badge>
-                                                </div>
-                                                <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
-                                                    <span>{item.gradeLevel}</span>
-                                                    <span>·</span>
-                                                    <span>{(item.questions || []).length} ερωτ.</span>
-                                                    <span>·</span>
-                                                    <span>{formatDate(item.createdAt)}</span>
-                                                    <span>·</span>
-                                                    <span>{(item.agents || []).length} agents</span>
-                                                </div>
-                                            </div>
+                                                <span className="flex-1 min-w-0">
+                                                    <span className={cn("flex min-w-0 gap-x-3 gap-y-1", compactLibrary ? "flex-col items-start" : "items-center")}>
+                                                        <span className="min-w-0 truncate text-sm font-medium text-foreground" title={item.title}>{item.title}</span>
+                                                        <DifficultyMark value={item.difficulty} className={cn("shrink-0", compactLibrary && "text-[10px] gap-1")} />
+                                                    </span>
+                                                    <span className={cn("mt-1 flex min-w-0 flex-wrap items-center text-xs text-muted-foreground font-mono tabular-nums", compactLibrary ? "gap-x-2 gap-y-0.5" : "gap-x-3 gap-y-1")}>
+                                                        <span className="max-w-full truncate">{item.gradeLevel}</span>
+                                                        {!compactLibrary && <span aria-hidden="true">·</span>}
+                                                        <span>{(item.questions || []).length} ερωτήσεις</span>
+                                                        {!compactLibrary && <span aria-hidden="true">·</span>}
+                                                        <span>{formatDate(item.createdAt)}</span>
+                                                    </span>
+                                                </span>
+                                            </button>
 
-                                            {/* Actions */}
-                                            <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                                                <Button onClick={(e) => handleDownload(e, item)} variant="ghost" size="icon" className="h-8 w-8"><Download size={14} /></Button>
-                                                <Button onClick={(e) => handleDuplicate(e, item.id)} variant="ghost" size="icon" className="h-8 w-8"><Copy size={14} /></Button>
-                                                <Button onClick={(e) => handleDelete(e, item.id)} variant="ghost" size="icon" className="h-8 w-8 text-destructive/60 hover:text-destructive"><Trash2 size={14} /></Button>
-                                            </div>
+                                            {rowActions(item, compactLibrary)}
                                         </CardContent>
                                     </Card>
                                 );
@@ -370,57 +568,79 @@ const Library: React.FC = () => {
                         </div>
                     )}
 
-                    {/* Empty State */}
                     {filtered.length === 0 && (
                         <div className="text-center py-16 text-muted-foreground">
-                            <BookOpen className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                            <p className="font-medium">Δεν βρέθηκαν αποτελέσματα</p>
-                            <p className="text-sm mt-1">Δημιουργήστε νέο υλικό για να εμφανιστεί εδώ.</p>
+                            <BookOpen className="w-4 h-4 mx-auto mb-4 opacity-60" aria-hidden="true" />
+                            <p className="font-medium text-foreground text-sm">Δεν βρέθηκαν αποτελέσματα</p>
+                            <p className="text-sm mt-1">Δημιουργήστε νέο διαγώνισμα ή φυλλάδιο για να εμφανιστεί εδώ</p>
                         </div>
                     )}
                 </div>
             </div>
 
-            {/* Resizer Handle */}
             {selectedExam && (
                 <div
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label="Αλλαγή πλάτους προεπισκόπησης"
+                    aria-valuenow={previewWidth}
                     className={cn(
-                        "w-1 bg-border hover:bg-primary/50 cursor-col-resize transition-colors z-20 flex items-center justify-center",
-                        isResizing && "bg-primary w-1.5"
+                        "hidden lg:flex w-1 bg-border hover:bg-foreground/20 cursor-col-resize transition-colors z-20 items-center justify-center",
+                        isResizing && "bg-primary/60"
                     )}
                     onMouseDown={startResizing}
                 >
-                    <div className="h-8 w-1 bg-muted-foreground/30 rounded-full" />
+                    <div className="h-8 w-0.5 bg-muted-foreground/40 rounded-full" />
                 </div>
             )}
 
-            {/* Right Pane: Preview */}
             {selectedExam && (
-                <div
-                    className="shrink-0 border-l border-border bg-background shadow-xl flex flex-col h-full z-10"
-                    style={{ width: previewWidth }}
+                <aside
+                    aria-label="Προεπισκόπηση εγγράφου"
+                    className="w-full lg:w-[var(--preview-w)] shrink-0 border-l border-border bg-card flex flex-col h-full z-20 absolute inset-0 lg:static"
+                    style={{ '--preview-w': `${previewWidth}px` } as React.CSSProperties}
                 >
-                    <div className="h-14 border-b border-border flex items-center justify-between px-4 bg-background shrink-0">
-                        <div className="flex items-center gap-2 overflow-hidden">
-                            <Badge variant="outline" className="shrink-0">Preview</Badge>
-                            <h2 className="font-semibold truncate text-sm" title={selectedExam.title}>{selectedExam.title}</h2>
+                    <div className="h-14 border-b border-border flex items-center justify-between px-4 bg-card shrink-0">
+                        <div className="flex items-center gap-3 overflow-hidden">
+                            <span className="text-xs font-mono text-muted-foreground shrink-0">Προεπισκόπηση</span>
+                            <h2 className="font-medium truncate text-sm text-foreground" title={selectedExam.title}>{selectedExam.title}</h2>
                         </div>
-                        <Button variant="ghost" size="sm" onClick={() => setSelectedExam(null)}>✕</Button>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 shrink-0"
+                            onClick={() => {
+                                saveNow();
+                                setSelectedExam(null);
+                                if (searchParams.has('id')) {
+                                    const next = new URLSearchParams(searchParams);
+                                    next.delete('id');
+                                    setSearchParams(next, { replace: true });
+                                }
+                            }}
+                            aria-label="Κλείσιμο προεπισκόπησης"
+                        >
+                            <X className="w-4 h-4" />
+                        </Button>
                     </div>
-                    <div className="flex-1 overflow-hidden min-h-0 bg-secondary/10">
+                    <div className="flex-1 overflow-hidden min-h-0 bg-background">
                         <PdfPreview
                             exam={selectedExam}
                             className="h-full border-0"
                             onExamChange={(updatedExam) => {
                                 setSelectedExam(updatedExam);
                                 setItems(prev => prev.map(item => item.id === updatedExam.id ? updatedExam : item));
+                                if (updatedExam.templateConfig) setTemplateConfig(updatedExam.templateConfig);
                             }}
+                            saveStatus={saveStatus}
+                            onSave={saveNow}
                             templateConfig={templateConfig}
                             onConfigChange={setTemplateConfig}
                             onSaveQuestion={handleSaveSingleQuestionToBank}
                         />
                     </div>
-                </div>
+                </aside>
             )}
         </div>
     );

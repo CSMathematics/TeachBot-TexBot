@@ -2,18 +2,32 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 
 // ─── Types ──────────────────────────────────────────────────────────
 
+export interface PageModelOverride {
+    provider: 'gemini' | 'openrouter' | 'nvidia';
+    model: string;
+    updatedAt: string;
+}
+
+export type PageModelOverrides = Record<string, PageModelOverride>;
+
 export interface AppSettings {
+    provider: 'gemini' | 'openrouter' | 'nvidia';
     geminiApiKey: string;
     geminiModel: string;
     openaiApiKey: string;
+    openrouterApiKey: string;
+    openrouterModel: string;
+    nvidiaApiKey: string;
+    nvidiaModel: string;
     backendUrl: string;
     language: 'el' | 'en';
-    theme: 'dark' | 'light' | 'system';
+    theme: 'light' | 'system' | 'dark-standard' | 'dark-brand' | 'dark-hybrid';
     defaultDifficulty: 'easy' | 'medium' | 'hard';
     defaultGradeLevel: string;
     autoSave: boolean;
     showSolutions: boolean;
     enableTimeCal: boolean;
+    pageModelOverrides: PageModelOverrides;
 }
 
 interface SettingsContextType {
@@ -22,6 +36,18 @@ interface SettingsContextType {
     updateSettings: (partial: Partial<AppSettings>) => void;
     resetSettings: () => void;
     resolvedTheme: 'dark' | 'light';
+    // Page model overrides
+    getEffectiveModelConfig: (pagePath: string) => ModelConfig;
+    setPageModelOverride: (pagePath: string, provider: 'gemini' | 'openrouter' | 'nvidia', model: string) => void;
+    clearPageModelOverride: (pagePath: string) => void;
+    hasPageOverride: (pagePath: string) => boolean;
+}
+
+export interface ModelConfig {
+    provider: 'gemini' | 'openrouter' | 'nvidia';
+    model: string;
+    displayName?: string;
+    isOverride?: boolean;
 }
 
 // ─── Defaults ───────────────────────────────────────────────────────
@@ -29,17 +55,23 @@ interface SettingsContextType {
 const STORAGE_KEY = 'edutex-settings';
 
 export const DEFAULT_SETTINGS: AppSettings = {
+    provider: 'gemini',
     geminiApiKey: '',
-    geminiModel: 'gemini-1.5-flash-latest',
+    geminiModel: 'gemini-2.5-flash',
     openaiApiKey: '',
+    openrouterApiKey: '',
+    openrouterModel: 'anthropic/claude-3.5-sonnet',
+    nvidiaApiKey: '',
+    nvidiaModel: 'nvidia/nemotron-3-ultra-550b-a55b',
     backendUrl: 'http://localhost:8000',
     language: 'el',
-    theme: 'dark',
+    theme: 'dark-standard',
     defaultDifficulty: 'medium',
     defaultGradeLevel: "Γ' Λυκείου",
     autoSave: true,
     showSolutions: false,
     enableTimeCal: true,
+    pageModelOverrides: {},
 };
 
 // ─── Context ────────────────────────────────────────────────────────
@@ -52,6 +84,11 @@ export function useSettings(): SettingsContextType {
     return ctx;
 }
 
+/** Επιστρέφει τα settings ή null όταν ο component δεν βρίσκεται μέσα στον provider */
+export function useOptionalSettings(): SettingsContextType | null {
+    return useContext(SettingsContext);
+}
+
 // ─── Helper: Resolve theme ──────────────────────────────────────────
 
 function getSystemTheme(): 'dark' | 'light' {
@@ -62,7 +99,16 @@ function getSystemTheme(): 'dark' | 'light' {
 }
 
 function resolveTheme(theme: AppSettings['theme']): 'dark' | 'light' {
-    return theme === 'system' ? getSystemTheme() : theme;
+    if (theme === 'system') return getSystemTheme();
+    if (theme === 'light') return 'light';
+    // All dark variants (dark-standard, dark-brand, dark-hybrid, dark) resolve to 'dark'
+    return 'dark';
+}
+
+function getDarkVariant(theme: AppSettings['theme']): string | null {
+    if (theme.startsWith('dark-')) return theme; // 'dark-standard' | 'dark-brand' | 'dark-hybrid'
+    if (theme === 'system') return getSystemTheme() === 'dark' ? 'dark-standard' : null;
+    return null;
 }
 
 // ─── Provider ───────────────────────────────────────────────────────
@@ -82,15 +128,18 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     // Apply theme to <html>
     useEffect(() => {
         const resolved = resolveTheme(settings.theme);
+        const darkVariant = getDarkVariant(settings.theme);
         setResolvedTheme(resolved);
 
         const root = document.documentElement;
+        // Remove all theme classes
+        root.classList.remove('light', 'dark', 'dark-standard', 'dark-brand', 'dark-hybrid');
+
         if (resolved === 'dark') {
             root.classList.add('dark');
-            root.classList.remove('light');
+            if (darkVariant) root.classList.add(darkVariant);
         } else {
             root.classList.add('light');
-            root.classList.remove('dark');
         }
     }, [settings.theme]);
 
@@ -102,8 +151,13 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const handler = (e: MediaQueryListEvent) => {
             const next = e.matches ? 'dark' : 'light';
             setResolvedTheme(next);
-            document.documentElement.classList.toggle('dark', next === 'dark');
-            document.documentElement.classList.toggle('light', next === 'light');
+            const root = document.documentElement;
+            root.classList.remove('light', 'dark', 'dark-standard', 'dark-brand', 'dark-hybrid');
+            if (next === 'dark') {
+                root.classList.add('dark', 'dark-standard');
+            } else {
+                root.classList.add('light');
+            }
         };
         mq.addEventListener('change', handler);
         return () => mq.removeEventListener('change', handler);
@@ -132,9 +186,106 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         localStorage.removeItem(STORAGE_KEY);
     }, []);
 
+    // Page model override helpers
+    const normalizePath = (path: string): string => {
+        if (!path || path === '/') return '/';
+        return path.replace(/\/+$/, '').replace(/^\/*/, '/');
+    };
+
+    const getModelDisplayName = (provider: 'gemini' | 'openrouter' | 'nvidia', modelId: string): string => {
+        // Simple prettification - the ModelSelector will use the catalog for proper names
+        return modelId
+            .split('/')
+            .pop()
+            ?.replace(/-/g, ' ')
+            .replace(/\b\w/g, c => c.toUpperCase()) || modelId;
+    };
+
+    const getEffectiveModelConfig = useCallback((pagePath: string): ModelConfig => {
+        const normalizedPath = normalizePath(pagePath);
+        const override = settings.pageModelOverrides?.[normalizedPath];
+
+        if (override) {
+            return {
+                provider: override.provider,
+                model: override.model,
+                displayName: getModelDisplayName(override.provider, override.model),
+                isOverride: true,
+            };
+        }
+
+        // Global default
+        const provider = settings.provider;
+        const modelKey = `${provider}Model` as keyof AppSettings;
+        const model = (settings[modelKey] as string) || 
+            (provider === 'gemini' ? 'gemini-2.5-flash' :
+             provider === 'openrouter' ? 'anthropic/claude-3.5-sonnet' :
+             'nvidia/nemotron-3-ultra-550b-a55b');
+
+        return {
+            provider,
+            model,
+            displayName: getModelDisplayName(provider, model),
+            isOverride: false,
+        };
+    }, [settings]);
+
+    const setPageModelOverride = useCallback((
+        pagePath: string,
+        provider: 'gemini' | 'openrouter' | 'nvidia',
+        model: string
+    ) => {
+        const normalizedPath = normalizePath(pagePath);
+        setSettings(prev => ({
+            ...prev,
+            pageModelOverrides: {
+                ...prev.pageModelOverrides,
+                [normalizedPath]: {
+                    provider,
+                    model,
+                    updatedAt: new Date().toISOString(),
+                },
+            },
+        }));
+    }, []);
+
+    const clearPageModelOverride = useCallback((pagePath: string) => {
+        const normalizedPath = normalizePath(pagePath);
+        setSettings(prev => {
+            const overrides = { ...prev.pageModelOverrides };
+            delete overrides[normalizedPath];
+            return { ...prev, pageModelOverrides: overrides };
+        });
+    }, []);
+
+    const hasPageOverride = useCallback((pagePath: string): boolean => {
+        const normalizedPath = normalizePath(pagePath);
+        return !!settings.pageModelOverrides?.[normalizedPath];
+    }, [settings]);
+
     const contextValue = useMemo(
-        () => ({ settings, updateSetting, updateSettings, resetSettings, resolvedTheme }),
-        [settings, updateSetting, updateSettings, resetSettings, resolvedTheme]
+        () => ({
+            settings,
+            updateSetting,
+            updateSettings,
+            resetSettings,
+            resolvedTheme,
+            getEffectiveModelConfig,
+            setPageModelOverride,
+            clearPageModelOverride,
+            hasPageOverride,
+        }),
+        [
+            settings,
+            updateSetting,
+            updateSettings,
+            resetSettings,
+            resolvedTheme,
+            getEffectiveModelConfig,
+            setPageModelOverride,
+            clearPageModelOverride,
+            hasPageOverride,
+        ]
     );
 
     return (

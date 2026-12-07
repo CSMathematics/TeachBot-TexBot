@@ -77,10 +77,15 @@ const ToastItem: React.FC<{ toast: Toast; onDismiss: () => void }> = ({ toast, o
         requestAnimationFrame(() => setVisible(true));
     }, []);
 
+    const role = toast.type === 'error' ? 'alert' : 'status';
+    const ariaLive = toast.type === 'error' ? 'assertive' : 'polite';
+
     return (
         <div
+            role={role}
+            aria-live={ariaLive}
             className={cn(
-                'pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-lg border shadow-lg backdrop-blur-sm max-w-sm transition-all duration-300',
+                'pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-lg border bg-card shadow-md max-w-sm transition-[opacity,transform] duration-200',
                 STYLES[toast.type],
                 visible ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'
             )}
@@ -88,10 +93,12 @@ const ToastItem: React.FC<{ toast: Toast; onDismiss: () => void }> = ({ toast, o
             {ICONS[toast.type]}
             <span className="text-sm text-foreground flex-1">{toast.message}</span>
             <button
+                type="button"
                 onClick={onDismiss}
                 className="text-muted-foreground hover:text-foreground transition-colors shrink-0"
+                aria-label="Κλείσιμο ειδοποίησης"
             >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" aria-hidden="true" />
             </button>
         </div>
     );

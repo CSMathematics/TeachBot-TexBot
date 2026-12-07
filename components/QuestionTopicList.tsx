@@ -1,6 +1,6 @@
 import React from 'react';
 import { Button, Label } from './ui';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, AlertTriangle } from 'lucide-react';
 import TopicSelector from './TopicSelector';
 import { QuestionTopic } from '../types';
 import { cn } from '../lib/utils';
@@ -43,7 +43,7 @@ const QuestionTopicList: React.FC<QuestionTopicListProps> = ({ items, onChange, 
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                             <span className={cn(
-                                "w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold",
+                                "w-6 h-6 rounded-full flex items-center justify-center text-xs font-medium",
                                 "bg-primary text-primary-foreground"
                             )}>
                                 {index + 1}
@@ -54,10 +54,11 @@ const QuestionTopicList: React.FC<QuestionTopicListProps> = ({ items, onChange, 
                             <Button
                                 variant="ghost"
                                 size="icon"
-                                className="h-6 w-6 text-muted-foreground hover:text-destructive"
+                                className="min-h-11 min-w-11 text-muted-foreground hover:text-destructive"
+                                aria-label={`Αφαίρεση θέματος ${index + 1}`}
                                 onClick={() => removeQuestion(item.id)}
                             >
-                                <Trash2 className="w-3.5 h-3.5" />
+                                <Trash2 className="w-4 h-4" />
                             </Button>
                         )}
                     </div>
@@ -78,17 +79,18 @@ const QuestionTopicList: React.FC<QuestionTopicListProps> = ({ items, onChange, 
                     {/* Status indicators */}
                     <div className="flex items-center gap-2">
                         {item.gradeLevel && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-secondary text-muted-foreground">
+                            <span className="text-xs px-1.5 py-0.5 rounded bg-secondary text-muted-foreground">
                                 {item.gradeLevel}
                             </span>
                         )}
                         {!item.topic && (
-                            <span className="text-[10px] text-amber-500 font-medium">
-                                ⚠ Δεν έχει επιλεγεί ύλη
+                            <span className="text-xs text-amber-600 dark:text-amber-400 font-medium flex items-center gap-1">
+                                <AlertTriangle className="w-4 h-4" aria-hidden="true" />
+                                Δεν έχει επιλεγεί ύλη
                             </span>
                         )}
                         {item.topic && (
-                            <p className="text-[10px] text-muted-foreground line-clamp-1 flex-1" title={item.topic}>
+                            <p className="text-xs text-muted-foreground line-clamp-1 flex-1" title={item.topic}>
                                 {item.topic}
                             </p>
                         )}
@@ -100,10 +102,10 @@ const QuestionTopicList: React.FC<QuestionTopicListProps> = ({ items, onChange, 
             <Button
                 variant="outline"
                 size="sm"
-                className="w-full gap-2 border-dashed"
+                className="min-h-11 w-full gap-2 border-dashed"
                 onClick={addQuestion}
             >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-4 h-4" />
                 Προσθήκη Θέματος
             </Button>
         </div>

@@ -103,32 +103,27 @@ const AgentHub: React.FC = () => {
             {/* Header */}
             <header className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                 <div>
-                    <h1 className="text-3xl font-bold tracking-tight">Agent Hub</h1>
+                    <h1 className="text-3xl font-medium tracking-tight">Agent Hub</h1>
                     <p className="text-muted-foreground mt-1">
-                        19 εξειδικευμένοι AI agents — εξερεύνησε, δοκίμασε, χρησιμοποίησε.
+                        19 agents για σύνταξη ασκήσεων, διαγωνισμάτων και εγγράφων LaTeX.
                     </p>
                 </div>
 
                 <div className="flex items-center gap-3">
                     {/* Backend Status */}
-                    <div className={cn(
-                        "flex items-center gap-2 text-xs font-medium px-3 py-1.5 rounded-full border",
-                        backendOnline === true && "bg-green-50 text-green-700 border-green-200 dark:bg-green-900/20 dark:text-green-400 dark:border-green-800",
-                        backendOnline === false && "bg-yellow-50 text-yellow-700 border-yellow-200 dark:bg-yellow-900/20 dark:text-yellow-400 dark:border-yellow-800",
-                        backendOnline === null && "bg-gray-50 text-gray-500 border-gray-200 dark:bg-gray-800 dark:text-gray-400"
-                    )}>
+                    <div className="flex items-center gap-2 text-xs font-medium px-3 py-1.5 rounded-md border border-border bg-card text-muted-foreground">
                         <div className={cn(
                             "w-2 h-2 rounded-full",
-                            backendOnline === true && "bg-green-500 animate-pulse",
+                            backendOnline === true && "bg-green-500",
                             backendOnline === false && "bg-yellow-500",
                             backendOnline === null && "bg-gray-400"
                         )} />
-                        {backendOnline === true ? 'Backend Online' : backendOnline === false ? 'Gemini Fallback' : 'Checking...'}
+                        {backendOnline === true ? 'Τοπικός Server' : backendOnline === false ? 'Άμεσο API' : 'Έλεγχος...'}
                     </div>
 
-                    <Button className="gap-2" onClick={() => navigate('/create')}>
-                        <Zap size={16} />
-                        Create Exam
+                    <Button type="button" className="gap-2" onClick={() => navigate('/create')}>
+                        <Zap size={16} aria-hidden="true" />
+                        Νέο Διαγώνισμα
                     </Button>
                 </div>
             </header>
@@ -137,32 +132,34 @@ const AgentHub: React.FC = () => {
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex bg-muted rounded-lg p-1">
                     <button
+                        type="button"
                         onClick={() => setActiveTab('education')}
                         className={cn(
-                            "flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all",
+                            "flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors",
                             activeTab === 'education'
                                 ? "bg-background shadow-sm text-foreground"
                                 : "text-muted-foreground hover:text-foreground"
                         )}
                     >
-                        <Bot size={16} />
-                        Education
-                        <span className="ml-1 text-xs bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 px-1.5 py-0.5 rounded-full font-semibold">
+                        <Bot size={16} aria-hidden="true" />
+                        Εκπαίδευση
+                        <span className="ml-1 text-xs font-mono text-muted-foreground">
                             {educationAgents.length}
                         </span>
                     </button>
                     <button
+                        type="button"
                         onClick={() => setActiveTab('documents')}
                         className={cn(
-                            "flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all",
+                            "flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors",
                             activeTab === 'documents'
                                 ? "bg-background shadow-sm text-foreground"
                                 : "text-muted-foreground hover:text-foreground"
                         )}
                     >
-                        <FileText size={16} />
-                        Documents
-                        <span className="ml-1 text-xs bg-orange-500/15 text-orange-600 dark:text-orange-400 px-1.5 py-0.5 rounded-full font-semibold">
+                        <FileText size={16} aria-hidden="true" />
+                        Έγγραφα
+                        <span className="ml-1 text-xs font-mono text-muted-foreground">
                             {documentAgents.length}
                         </span>
                     </button>
@@ -171,7 +168,7 @@ const AgentHub: React.FC = () => {
                 <div className="relative max-w-xs w-full">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                     <Input
-                        placeholder="Αναζήτηση agents..."
+                        placeholder="Αναζήτηση"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         className="pl-9"
@@ -180,7 +177,7 @@ const AgentHub: React.FC = () => {
             </div>
 
             {/* Agent Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-4">
                 {filteredAgents.map(cap => (
                     <AgentCard
                         key={cap.id}
@@ -195,23 +192,22 @@ const AgentHub: React.FC = () => {
 
             {filteredAgents.length === 0 && (
                 <div className="text-center py-12 text-muted-foreground">
-                    <Bot className="w-12 h-12 mx-auto mb-3 opacity-30" />
+                    <Bot className="w-4 h-4 mx-auto mb-3 opacity-30" />
                     <p className="text-sm">Κανένας agent δεν ταιριάζει στην αναζήτηση.</p>
                 </div>
             )}
 
             {/* Info Card */}
-            <Card className="bg-gradient-to-r from-cyan-500/5 via-transparent to-orange-500/5 border-dashed">
+            <Card>
                 <CardContent className="p-6">
                     <div className="flex items-start gap-4">
                         <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">
-                            <Zap className="w-5 h-5" />
+                            <Zap className="w-4 h-4" />
                         </div>
                         <div>
-                            <h3 className="font-semibold text-sm">Multi-Agent Pipeline</h3>
+                            <h3 className="font-medium text-sm">Ροή συνεργασίας agents</h3>
                             <p className="text-xs text-muted-foreground mt-1 max-w-xl">
-                                Οι agents συνεργάζονται αυτόματα — ο Orchestrator εντοπίζει το domain, δρομολογεί στον
-                                κατάλληλο agent, και τρέχει quality checks πριν παραδοθεί το αποτέλεσμα.
+                                Ο Orchestrator αναγνωρίζει το αίτημα, το δρομολογεί στον κατάλληλο agent και εκτελεί ελέγχους ποιότητας πριν επιστρέψει το αποτέλεσμα.
                             </p>
                         </div>
                     </div>

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { TEMPLATE_STYLES, PRESET_COLORS, DEFAULT_TEMPLATE_CONFIG, TemplateConfig } from '../services/templateService';
-import { Palette, Layout, ChevronDown } from 'lucide-react';
+import { Palette, Layout, ChevronDown, Mail, Phone, Globe } from 'lucide-react';
 
 interface TemplateConfiguratorProps {
     config: TemplateConfig;
@@ -20,21 +20,24 @@ const TemplateConfigurator: React.FC<TemplateConfiguratorProps> = ({ config, onC
     return (
         <div className="space-y-3 pt-3 border-t border-border">
             <button
+                type="button"
+                aria-expanded={expanded}
                 onClick={() => setExpanded(!expanded)}
-                className="flex items-center justify-between w-full group"
+                className="flex min-h-11 items-center justify-between w-full group"
             >
-                <span className="text-muted-foreground text-xs uppercase tracking-wider font-semibold flex items-center gap-1.5">
-                    <Layout size={12} />
-                    Template
+                <span className="text-muted-foreground text-xs font-medium flex items-center gap-1.5">
+                    <Layout size={12} aria-hidden="true" />
+                    Πρότυπο Εγγράφου
                 </span>
                 <ChevronDown
                     size={14}
+                    aria-hidden="true"
                     className={`text-muted-foreground transition-transform ${expanded ? 'rotate-180' : ''}`}
                 />
             </button>
 
             {expanded && (
-                <div className="space-y-4 animate-in slide-in-from-top-1 duration-200">
+                <div className="space-y-4">
                     {/* Live mini-preview */}
                     <LivePreview style={config.style} color={config.mainColor} />
 
@@ -45,8 +48,10 @@ const TemplateConfigurator: React.FC<TemplateConfiguratorProps> = ({ config, onC
                             {TEMPLATE_STYLES.map((s) => (
                                 <button
                                     key={s.id}
+                                    type="button"
+                                    aria-pressed={config.style === s.id}
                                     onClick={() => update({ style: s.id })}
-                                    className={`px-2 py-1.5 rounded-md text-xs font-medium transition-all border ${config.style === s.id
+                                    className={`min-h-11 px-2 py-2 rounded-md text-sm font-medium transition-colors border ${config.style === s.id
                                             ? 'border-primary bg-primary/10 text-primary'
                                             : 'border-border hover:border-primary/40 text-muted-foreground hover:text-foreground'
                                         }`}
@@ -67,20 +72,25 @@ const TemplateConfigurator: React.FC<TemplateConfiguratorProps> = ({ config, onC
                             {PRESET_COLORS.map((c) => (
                                 <button
                                     key={c.hex}
+                                    type="button"
                                     onClick={() => update({ mainColor: c.hex })}
                                     title={c.name}
-                                    className={`w-6 h-6 rounded-full border-2 transition-all hover:scale-110 ${config.mainColor === c.hex
-                                            ? 'border-foreground ring-2 ring-primary/30 scale-110'
-                                            : 'border-transparent'
+                                    aria-label={`Χρώμα ${c.name}`}
+                                    aria-pressed={config.mainColor === c.hex}
+                                    className={`min-h-11 min-w-11 rounded-full border-2 transition-colors ${config.mainColor === c.hex
+                                            ? 'border-foreground ring-2 ring-ring ring-offset-2'
+                                            : 'border-transparent hover:border-muted-foreground/40'
                                         }`}
                                     style={{ backgroundColor: c.hex }}
                                 />
                             ))}
                             {/* Custom color input */}
-                            <label className="w-6 h-6 rounded-full border-2 border-dashed border-border cursor-pointer overflow-hidden hover:border-primary/50 transition-colors"
-                                title="Custom color"
+                            <label htmlFor="template-custom-color" className="min-h-11 min-w-11 rounded-full border-2 border-dashed border-border cursor-pointer overflow-hidden hover:border-primary/50 transition-colors"
+                                title="Προσαρμοσμένο χρώμα"
                             >
                                 <input
+                                    id="template-custom-color"
+                                    aria-label="Προσαρμοσμένο χρώμα προτύπου"
                                     type="color"
                                     value={config.mainColor}
                                     onChange={(e) => update({ mainColor: e.target.value })}
@@ -121,25 +131,25 @@ const LivePreview: React.FC<LivePreviewProps> = ({ style, color }) => {
             {style === 'classic' && (
                 <div className="h-full flex flex-col items-center justify-center p-2 gap-0.5" style={{ fontFamily: 'serif' }}>
                     <div className="text-[8px] font-bold tracking-wide" style={{ color }}>
-                        MATHWORLD.GR
+                        EDUTEX
                     </div>
-                    <div className="w-12 h-[1px]" style={{ backgroundColor: color }} />
+                    <div className="w-12 h-px" style={{ backgroundColor: color }} />
                     <div className="text-[6px] text-gray-600 mt-0.5">Διαγώνισμα</div>
-                    <div className="text-[5px] text-gray-400">Κεφάλαιο • Ημερομηνία</div>
+                    <div className="text-[5px] text-gray-400">Κεφάλαιο · Ημερομηνία</div>
                 </div>
             )}
 
             {style === 'modern' && (
                 <div className="h-full flex">
                     <div className="w-[18%] h-full flex flex-col items-center justify-center gap-0.5 py-1"
-                        style={{ background: `linear-gradient(135deg, ${color}, ${dark1})` }}
+                        style={{ backgroundColor: color }}
                     >
-                        <div className="w-3 h-3 rounded-full bg-white/20" />
-                        <div className="text-[4px] text-white/70 font-bold rotate-[-90deg] mt-1">MW</div>
+                        <div className="w-3 h-3 rounded-full bg-white/25" />
+                        <div className="text-[4px] text-white/80 font-bold rotate-[-90deg] mt-1">ET</div>
                     </div>
                     <div className="flex-1 flex flex-col justify-center p-2 gap-0.5">
                         <div className="text-[7px] font-bold" style={{ color: dark2 }}>Διαγώνισμα</div>
-                        <div className="text-[5px] text-gray-400">Κεφάλαιο • Ημερομηνία</div>
+                        <div className="text-[5px] text-gray-400">Κεφάλαιο · Ημερομηνία</div>
                         <div className="flex gap-1 mt-0.5">
                             {[1, 2, 3].map(i => (
                                 <div key={i} className="w-1.5 h-1.5 rounded-sm opacity-60" style={{ backgroundColor: color }} />
@@ -159,7 +169,7 @@ const LivePreview: React.FC<LivePreviewProps> = ({ style, color }) => {
                         </div>
                         <div className="w-[35%] h-full flex flex-col items-end justify-between p-1">
                             {[0, 1, 2].map(i => (
-                                <div key={i} className="flex gap-[2px]">
+                                <div key={i} className="flex gap-0.5">
                                     {[0, 1, 2].map(j => (
                                         <div
                                             key={j}
@@ -171,12 +181,14 @@ const LivePreview: React.FC<LivePreviewProps> = ({ style, color }) => {
                             ))}
                         </div>
                     </div>
-                    <div className="h-[1px] mx-1" style={{ backgroundColor: color, opacity: 0.3 }} />
+                    <div className="h-px mx-1" style={{ backgroundColor: color, opacity: 0.3 }} />
                     <div className="flex-1 flex items-center px-1.5 gap-1">
-                        {['✉', '☎', '🌐'].map((icon, i) => (
-                            <span key={i} className="text-[4px]" style={{ color }}>{icon}</span>
+                        {[Mail, Phone, Globe].map((Icon, i) => (
+                            <span key={i} className="text-[4px]" style={{ color }}>
+                              <Icon className="w-3 h-3" aria-hidden="true" />
+                            </span>
                         ))}
-                        <span className="text-[4px] text-gray-400 ml-auto">mathworld.gr</span>
+                        <span className="text-[4px] text-gray-400 ml-auto">edutex.gr</span>
                     </div>
                 </div>
             )}

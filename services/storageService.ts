@@ -7,7 +7,7 @@ const notifyUpdate = () => {
     window.dispatchEvent(new Event('library-updated'));
 };
 
-export const saveExam = (exam: Exam): void => {
+export const saveExam = (exam: Exam): boolean => {
     try {
         const existing = getLibrary();
         const index = existing.findIndex(e => e.id === exam.id);
@@ -20,8 +20,10 @@ export const saveExam = (exam: Exam): void => {
 
         localStorage.setItem(STORAGE_KEY, JSON.stringify(existing));
         notifyUpdate();
+        return true;
     } catch (error) {
         console.error('Failed to save exam:', error);
+        return false;
     }
 };
 

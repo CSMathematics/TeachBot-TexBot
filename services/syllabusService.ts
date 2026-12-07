@@ -1,4 +1,5 @@
 import {
+    Syllabus,
     SyllabusField,
     SyllabusChapter,
     SyllabusSection,
@@ -9,20 +10,11 @@ import {
     SyllabusParagraphNode
 } from '../types';
 
-const API_URL = 'http://localhost:3001/api';
+export type { Syllabus };
+
+const API_URL = 'http://localhost:3005/api';
 
 // ─── Types matching DB Schema ───────────────────────────────────────
-
-export interface Syllabus {
-    id: string;
-    name: string;
-    description: string | null;
-    type: 'PERSONAL' | 'ORGANIZATION';
-    createdAt: string;
-    updatedAt: string;
-    ownerId: string | null;
-    orgId: string | null;
-}
 
 interface DbSyllabusNode {
     id: string;
@@ -275,8 +267,25 @@ export interface ExerciseType {
     isSystem: boolean;
 }
 
+// Local fallback exercise types for when backend is not available
+const LOCAL_EXERCISE_TYPES: ExerciseType[] = [
+    { id: 'multiple-choice', name: 'Πολλαπλής Επιλογής', description: 'Ερωτήσεις με προκαθορισμένες απαντήσεις', isSystem: true },
+    { id: 'true-false', name: 'Σωστό/Λάθος', description: 'Ερωτήσεις αληθείας/ψεύδους', isSystem: true },
+    { id: 'short-answer', name: 'Σύντομη Απάντηση', description: 'Ελεύθερη απάντηση 1-2 λέξεων', isSystem: true },
+    { id: 'essay', name: 'Αναπτυξιακή Ερώτηση', description: 'Μεγάλη αναπτυξιακή ερώτηση', isSystem: true },
+    { id: 'matching', name: 'Αντιστοίχιση', description: 'Αντιστοίχιση στηλών', isSystem: true },
+    { id: 'fill-blank', name: 'Συμπλήρωση Κενών', description: 'Κενά για συμπλήρωση σε κείμενο', isSystem: true },
+    { id: 'problem-solving', name: 'Επίλυση Προβλήματος', description: 'Μαθηματικό/φυσικό πρόβλημα με βήματα', isSystem: true },
+    { id: 'proof', name: 'Απόδειξη', description: 'Μαθηματική απόδειξη', isSystem: true },
+];
+
 export async function getExerciseTypes() {
-    return fetchFromApi<ExerciseType[]>('/exercise-type');
+    try {
+        return await fetchFromApi<ExerciseType[]>('/exercise-type');
+    } catch (error) {
+        console.warn('Backend not available for exercise types, using local fallback');
+        return LOCAL_EXERCISE_TYPES;
+    }
 }
 
 export async function createExerciseType(name: string) {
@@ -298,14 +307,14 @@ export function getFields(): SyllabusField[] {
     return _syllabusCache?.map(f => ({ Id: f.Id, Name: f.Name, Description: f.Description })) || [];
 }
 
-export function searchSections(query: string): SyllabusSectionNode[] {
-    if (!_syllabusCache || !query.trim()) return [];
+export function searchSections(query: string, tree: SyllabusFieldNode[] | null = _syllabusCache): SyllabusSectionNode[] {
+    if (!tree || !query.trim()) return [];
     const lowerQuery = query.toLowerCase();
     const results: SyllabusSectionNode[] = [];
 
-    for (const field of _syllabusCache) {
-        for (const chapter of field.chapters) {
-            for (const section of chapter.sections) {
+    for (const field of tree) {
+        for (const chapter of field.chapters || []) {
+            for (const section of chapter.sections || []) {
                 if (section.Name.toLowerCase().includes(lowerQuery)) {
                     results.push(section);
                 }
@@ -315,13 +324,22 @@ export function searchSections(query: string): SyllabusSectionNode[] {
     return results;
 }
 
-export function getSyllabusStats() {
-    if (!_syllabusCache) return { fields: 0, chapters: 0, sections: 0, paragraphs: 0 };
-    return {
-        fields: _syllabusCache.length,
-        chapters: _syllabusCache.reduce((s, f) => s + f.totalChapters, 0),
-        sections: _syllabusCache.reduce((s, f) => s + f.totalSections, 0),
-        paragraphs: _syllabusCache.reduce((s, f) => s + f.totalParagraphs, 0),
-    };
+export function getSyllabusStats(tree: SyllabusFieldNode[] | null = _syllabusCache) {
+    const stats = { fields: 0, chapters: 0, sections: 0, paragraphs: 0 };
+    if (!tree) return stats;
+
+    // Count the actual tree structure so the numbers are never stale,
+    // regardless of whether the tree came from the API or local storage.
+    for (const field of tree) {
+        stats.fields++;
+        for (const chapter of field.chapters || []) {
+            stats.chapters++;
+            for (const section of chapter.sections || []) {
+                stats.sections++;
+                stats.paragraphs += section.paragraphs?.length || 0;
+            }
+        }
+    }
+    return stats;
 }
 

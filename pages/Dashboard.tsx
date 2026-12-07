@@ -1,19 +1,27 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
-import { Clock, BookOpen, Users, TrendingUp, Plus, ArrowUpRight, Bot, Zap, FileText, Activity } from 'lucide-react';
+import React, { useState, useEffect, useMemo, Suspense } from 'react';
+import { BookOpen, Plus, ArrowUpRight, FileText, Layers } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription, Button, Badge } from '../components/ui';
 import { AGENT_REGISTRY, getEducationAgents, getDocumentAgents } from '../services/agentRegistry';
 import { checkBackendHealth, fetchAgentCatalog } from '../services/agentApiService';
 import { getLibrary } from '../services/storageService';
+import { getAllBankExercises } from '../services/exerciseBankStorage';
 import { Exam } from '../types';
 import { cn } from '../lib/utils';
 
-// ─── Metrics Calculation ────────────────────────────────────────────
+// Lazy-loaded so the heavy recharts bundle doesn't block the dashboard shell
+const ActivityChart = React.lazy(() => import('../components/dashboard/ActivityChart'));
+
+// ─── Helpers ────────────────────────────────────────────────────────
+
+function toLocalDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
 
 const calculateActivity = (items: Exam[]) => {
-  const days = ['Ky', 'De', 'Tr', 'Te', 'Pe', 'Pa', 'Sa']; // Short Greek days (approx) or English
-  // Actually better to use last 7 days relative to today
   const last7Days = Array.from({ length: 7 }, (_, i) => {
     const d = new Date();
     d.setDate(d.getDate() - (6 - i));
@@ -21,85 +29,77 @@ const calculateActivity = (items: Exam[]) => {
   });
 
   return last7Days.map(date => {
-    const dayStr = date.toLocaleDateString('el-GR', { weekday: 'short' }); // Greek days
-    const dateStr = date.toISOString().split('T')[0];
+    const dayStr = date.toLocaleDateString('el-GR', { weekday: 'short' });
+    const dateKey = toLocalDateKey(date);
 
-    const dayItems = items.filter(i => i.createdAt.startsWith(dateStr));
+    const dayItems = items.filter(item => {
+      const parsed = new Date(item.createdAt);
+      if (Number.isNaN(parsed.getTime())) return false;
+      return toLocalDateKey(parsed) === dateKey;
+    });
+
     return {
       name: dayStr,
       exams: dayItems.filter(i => (i.type || 'exam') === 'exam').length,
-      worksheets: dayItems.filter(i => i.type === 'worksheet').length
+      worksheets: dayItems.filter(i => i.type === 'worksheet').length,
     };
   });
 };
 
-// Heatmap: topics × last 6 months
-const calculateHeatmap = (items: Exam[]) => {
+const calculateCoverage = (items: Exam[]) => {
   const months = 6;
   const today = new Date();
   const monthBuckets = Array.from({ length: months }, (_, i) => {
     const d = new Date(today.getFullYear(), today.getMonth() - (months - 1 - i), 1);
     return {
       label: d.toLocaleDateString('el-GR', { month: 'short' }),
-      key: `${d.getFullYear()}-${d.getMonth()}` // unique key for grouping
+      key: `${d.getFullYear()}-${d.getMonth()}`,
     };
   });
 
-  // 1. Group items by Topic
   const topicMap: Record<string, number[]> = {};
 
   items.forEach(item => {
-    // Determine topic (fallback to Subject if tag is missing)
-    let topic = item.subject || 'General';
-    // Try to get a more specific topic from tags if available
-    // (Assuming tags[0] is often the main topic)
+    let topic = item.subject || 'Γενικά';
     if (item.tags && item.tags.length > 0) {
       topic = item.tags[0];
     }
-    // Clean up topic string
-    topic = topic.trim();
-    if (!topic) topic = 'Uncategorized';
+    topic = topic.trim() || 'Χωρίς κατηγορία';
 
     if (!topicMap[topic]) {
       topicMap[topic] = new Array(months).fill(0);
     }
 
-    // Determine month index
     const date = new Date(item.createdAt);
+    if (Number.isNaN(date.getTime())) return;
     const itemKey = `${date.getFullYear()}-${date.getMonth()}`;
-
     const monthIndex = monthBuckets.findIndex(m => m.key === itemKey);
     if (monthIndex !== -1) {
       topicMap[topic][monthIndex]++;
     }
   });
 
-  // 2. Convert to array and sort by total activity
-  const heatmap = Object.entries(topicMap)
+  const rows = Object.entries(topicMap)
     .map(([topic, counts]) => ({
       topic,
       months: counts,
-      total: counts.reduce((a, b) => a + b, 0)
+      total: counts.reduce((a, b) => a + b, 0),
     }))
     .sort((a, b) => b.total - a.total)
-    .slice(0, 8); // Top 8 topics
+    .slice(0, 8);
 
   return {
-    data: heatmap.length > 0 ? heatmap : [{ topic: 'No Data', months: [0, 0, 0, 0, 0, 0], total: 0 }],
-    labels: monthBuckets.map(m => m.label)
+    data: rows,
+    labels: monthBuckets.map(m => m.label),
   };
 };
 
-// const monthLabels = ['Σεπ', 'Οκτ', 'Νοε', 'Δεκ', 'Ιαν', 'Φεβ']; // Now dynamic
-
-// ─── Heatmap Cell Color ─────────────────────────────────────────────
-
 function heatColor(value: number, max: number): string {
-  if (value === 0) return 'bg-secondary/50';
+  if (value === 0) return 'bg-secondary/60';
   const intensity = value / max;
-  if (intensity < 0.25) return 'bg-emerald-200 dark:bg-emerald-900/40';
-  if (intensity < 0.5) return 'bg-emerald-300 dark:bg-emerald-800/60';
-  if (intensity < 0.75) return 'bg-emerald-400 dark:bg-emerald-700/80';
+  if (intensity < 0.25) return 'bg-emerald-200 dark:bg-emerald-900/50';
+  if (intensity < 0.5) return 'bg-emerald-300 dark:bg-emerald-800/70';
+  if (intensity < 0.75) return 'bg-emerald-400 dark:bg-emerald-700/85';
   return 'bg-emerald-500 dark:bg-emerald-600';
 }
 
@@ -109,9 +109,9 @@ const Dashboard: React.FC = () => {
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
   const [agentStatuses, setAgentStatuses] = useState<Record<string, string>>({});
   const [items, setItems] = useState<Exam[]>([]);
+  const [bankCount, setBankCount] = useState<number>(0);
 
   useEffect(() => {
-    // Check Backend
     checkBackendHealth().then(online => {
       setBackendOnline(online);
       if (online) {
@@ -125,318 +125,419 @@ const Dashboard: React.FC = () => {
       }
     });
 
-    // Load Library
     const loadItems = () => setItems(getLibrary());
+    const loadBank = () => setBankCount(getAllBankExercises().length);
+
     loadItems();
+    loadBank();
     window.addEventListener('library-updated', loadItems);
-    return () => window.removeEventListener('library-updated', loadItems);
+    window.addEventListener('exercise-bank-updated', loadBank);
+    return () => {
+      window.removeEventListener('library-updated', loadItems);
+      window.removeEventListener('exercise-bank-updated', loadBank);
+    };
   }, []);
 
-  // Derived Stats
-  const onlineCount = Object.values(agentStatuses).filter(s => s === 'online').length;
+  const educationAgents = useMemo(() => getEducationAgents(), []);
+  const documentAgents = useMemo(() => getDocumentAgents(), []);
   const totalAgents = AGENT_REGISTRY.length;
+  const onlineCount = Object.values(agentStatuses).filter(s => s === 'online').length;
+  const onlineEducationCount = educationAgents.filter(a => agentStatuses[a.id] === 'online').length;
+  const onlineDocumentCount = documentAgents.filter(a => agentStatuses[a.id] === 'online').length;
 
-  const examCount = items.filter(i => (i.type || 'exam') === 'exam').length;
-  const worksheetCount = items.filter(i => i.type === 'worksheet').length;
+  const { examCount, worksheetCount, recentExamCount, recentWorksheetCount, totalQuestions } = useMemo(() => {
+    const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    let exams = 0;
+    let worksheets = 0;
+    let recentExams = 0;
+    let recentWorksheets = 0;
+    let questions = 0;
 
-  // Recent 3 items
-  const recentExams = useMemo(() => {
+    items.forEach(item => {
+      const isWorksheet = item.type === 'worksheet';
+      const ts = new Date(item.createdAt).getTime();
+      const isRecent = !Number.isNaN(ts) && ts >= thirtyDaysAgo;
+
+      if (isWorksheet) {
+        worksheets++;
+        if (isRecent) recentWorksheets++;
+      } else {
+        exams++;
+        if (isRecent) recentExams++;
+      }
+      questions += item.questions?.length || 0;
+    });
+
+    return {
+      examCount: exams,
+      worksheetCount: worksheets,
+      recentExamCount: recentExams,
+      recentWorksheetCount: recentWorksheets,
+      totalQuestions: questions,
+    };
+  }, [items]);
+
+  const recentCreations = useMemo(() => {
     return [...items]
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-      .slice(0, 3)
+      .slice(0, 5)
       .map(item => ({
         id: item.id,
         title: item.title,
+        isWorksheet: item.type === 'worksheet',
         date: new Date(item.createdAt).toLocaleDateString('el-GR', { day: 'numeric', month: 'short', year: 'numeric' }),
         questions: item.questions?.length || 0,
-        difficulty: item.difficulty < 33 ? 'Εύκολο' : item.difficulty < 66 ? 'Μέτριο' : 'Δύσκολο'
+        difficulty: item.difficulty < 33 ? 'Εύκολο' : item.difficulty < 66 ? 'Μέτριο' : 'Δύσκολο',
       }));
   }, [items]);
 
   const activityData = useMemo(() => calculateActivity(items), [items]);
+  const hasWeeklyActivity = activityData.some(d => d.exams > 0 || d.worksheets > 0);
 
-  const { data: heatmapData, labels: monthLabels } = useMemo(() => calculateHeatmap(items), [items]);
-  const maxHeat = Math.max(...heatmapData.flatMap(r => r.months), 1); // Avoid div by zero
+  const { data: coverageData, labels: monthLabels } = useMemo(() => calculateCoverage(items), [items]);
+  const maxHeat = Math.max(...coverageData.flatMap(r => r.months), 1);
+
+  const metrics = [
+    {
+      label: 'Διαγωνίσματα',
+      value: String(examCount),
+      sub: recentExamCount > 0 ? `${recentExamCount} τις τελευταίες 30 ημέρες` : 'Κανένα τις τελευταίες 30 ημέρες',
+    },
+    {
+      label: 'Φυλλάδια',
+      value: String(worksheetCount),
+      sub: recentWorksheetCount > 0 ? `${recentWorksheetCount} τις τελευταίες 30 ημέρες` : 'Κανένα τις τελευταίες 30 ημέρες',
+    },
+    {
+      label: 'Τράπεζα Ασκήσεων',
+      value: String(bankCount),
+      sub: `${totalQuestions} ερωτήσεις στα έγγραφα`,
+    },
+    {
+      label: 'Σύνδεση AI',
+      value: backendOnline === null ? 'Έλεγχος...' : backendOnline ? 'Τοπικός Server' : 'Άμεσο API',
+      sub:
+        backendOnline === null
+          ? 'Έλεγχος διαθεσιμότητας server'
+          : backendOnline
+            ? `${onlineCount} από ${totalAgents} agents ενεργοί`
+            : 'Χρήση ρυθμισμένου παρόχου AI',
+    },
+  ];
 
   return (
-    <div className="p-8 max-w-[1600px] mx-auto space-y-8">
+    <div className="p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6">
       {/* Header */}
-      <header className="flex justify-between items-center">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
-          <p className="text-muted-foreground mt-1">Επισκόπηση δημιουργημένου υλικού και μετρικών.</p>
+          <h1 className="text-2xl lg:text-3xl font-medium tracking-tight">Αρχική</h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Σύνοψη βιβλιοθήκης, κατανομή ύλης και κατάσταση υπηρεσιών.
+          </p>
         </div>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-2.5">
           <Link to="/worksheet">
             <Button variant="outline" className="gap-2">
-              <FileText size={16} />
-              Worksheet
+              <FileText className="w-4 h-4" aria-hidden="true" />
+              Νέο Φυλλάδιο
             </Button>
           </Link>
           <Link to="/create">
-            <Button size="lg" className="gap-2 shadow-lg shadow-primary/20">
-              <Plus size={18} />
-              Create Exam
+            <Button className="gap-2">
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              Νέο Διαγώνισμα
             </Button>
           </Link>
         </div>
       </header>
 
       {/* Key Metrics */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {[
-          { icon: <BookOpen className="w-4 h-4 text-muted-foreground" />, label: 'Σύνολο Εξετάσεων', value: examCount.toString(), trend: '+12%*', sub: 'τελευταίο μήνα' },
-          { icon: <FileText className="w-4 h-4 text-muted-foreground" />, label: 'Φυλλάδια', value: worksheetCount.toString(), trend: '+24%*', sub: 'τελευταίο μήνα' },
-          { icon: <Clock className="w-4 h-4 text-muted-foreground" />, label: 'Χρόνος που Κερδήθηκε', value: `${(items.length * 0.5).toFixed(1)}h`, trend: 'auto', sub: 'automation est.' },
-          { icon: <Bot className="w-4 h-4 text-muted-foreground" />, label: 'Agents Online', value: backendOnline ? `${onlineCount}/${totalAgents}` : 'Fallback', trend: backendOnline ? '✓' : '~', sub: backendOnline ? 'backend active' : 'Gemini mode' },
-        ].map((stat, idx) => (
-          <Card key={idx}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">{stat.label}</CardTitle>
-              {stat.icon}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {metrics.map(stat => (
+          <Card key={stat.label}>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium text-muted-foreground">{stat.label}</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{stat.value}</div>
-              <p className="text-xs text-muted-foreground">
-                <span className="text-green-500 font-medium inline-flex items-center">
-                  {stat.trend} <ArrowUpRight className="w-3 h-3 ml-0.5" />
-                </span> {stat.sub}
-              </p>
+              <div className="text-3xl font-medium font-mono tabular-nums">{stat.value}</div>
+              <p className="text-xs text-muted-foreground mt-1">{stat.sub}</p>
             </CardContent>
           </Card>
         ))}
       </div>
 
-      {/* Row 2: Activity Chart + Agent Status Panel */}
+      {/* Row 2: Activity Chart + Service Status Panel */}
       <div className="grid grid-cols-1 lg:grid-cols-7 gap-6">
-        {/* Activity Chart */}
         <Card className="lg:col-span-4">
           <CardHeader>
-            <CardTitle>Δραστηριότητα Δημιουργίας</CardTitle>
-            <CardDescription>Εξετάσεις & φυλλάδια τελευταίων 7 ημερών</CardDescription>
+            <CardTitle className="text-lg">Εβδομαδιαία Δραστηριότητα</CardTitle>
+            <CardDescription>Διαγωνίσματα και φυλλάδια των τελευταίων 7 ημερών</CardDescription>
           </CardHeader>
           <CardContent className="pl-2">
-            <div className="h-[280px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={activityData}>
-                  <defs>
-                    <linearGradient id="colorExams" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#0ea5e9" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="#0ea5e9" stopOpacity={0} />
-                    </linearGradient>
-                    <linearGradient id="colorWorksheets" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#f97316" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="#f97316" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <XAxis dataKey="name" stroke="#888888" fontSize={12} tickLine={false} axisLine={false} />
-                  <YAxis stroke="#888888" fontSize={12} tickLine={false} axisLine={false} />
-                  <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                  <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid hsl(var(--border))', background: 'hsl(var(--background))', fontSize: '12px' }} />
-                  <Area type="monotone" dataKey="exams" stroke="#0ea5e9" strokeWidth={2} fillOpacity={1} fill="url(#colorExams)" />
-                  <Area type="monotone" dataKey="worksheets" stroke="#f97316" strokeWidth={2} fillOpacity={1} fill="url(#colorWorksheets)" />
-                </AreaChart>
-              </ResponsiveContainer>
+            <div className="h-[300px] w-full">
+              <Suspense fallback={<div className="h-[300px] w-full rounded-lg bg-muted/30 animate-pulse" aria-hidden="true" />}>
+                <ActivityChart data={activityData} />
+              </Suspense>
             </div>
-            <div className="flex items-center gap-6 px-4 pt-2">
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <div className="w-3 h-0.5 rounded-full bg-sky-500" /> Εξετάσεις
+            <div className="flex items-center justify-between gap-4 px-4 pt-2 flex-wrap">
+              <div className="flex items-center gap-6">
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <span className="w-3 h-0.5 rounded-full bg-primary" aria-hidden="true" />
+                  Διαγωνίσματα
+                </div>
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <span className="w-3 h-0.5 rounded-full bg-muted-foreground" aria-hidden="true" />
+                  Φυλλάδια
+                </div>
               </div>
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <div className="w-3 h-0.5 rounded-full bg-orange-500" /> Φυλλάδια
-              </div>
+              {!hasWeeklyActivity && (
+                <span className="text-xs text-muted-foreground">Καμία καταγραφή τις τελευταίες 7 ημέρες</span>
+              )}
             </div>
           </CardContent>
         </Card>
 
-        {/* Agent Status Panel */}
-        <Card className="lg:col-span-3">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0">
+        {/* Service Status & Quick Links */}
+        <Card className="lg:col-span-3 flex flex-col">
+          <CardHeader className="flex flex-row items-start justify-between space-y-0 gap-2">
             <div>
-              <CardTitle>Agent Status</CardTitle>
-              <CardDescription>Κατάσταση 19 agents σε πραγματικό χρόνο</CardDescription>
+              <CardTitle className="text-lg">Περιβάλλον Εκτέλεσης</CardTitle>
+              <CardDescription>Διαθεσιμότητα {totalAgents} εργαλείων AI</CardDescription>
             </div>
             <Link to="/agents">
-              <Button variant="ghost" size="sm" className="text-xs gap-1">
-                View All <ArrowUpRight size={12} />
+              <Button variant="ghost" size="sm" className="text-xs gap-1 shrink-0">
+                Κατάλογος <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
               </Button>
             </Link>
           </CardHeader>
-          <CardContent>
-            {/* Status summary */}
-            <div className="flex items-center gap-3 mb-4 p-3 rounded-lg bg-secondary/50">
-              <div className={cn(
-                "w-3 h-3 rounded-full shrink-0",
-                backendOnline ? "bg-green-500 animate-pulse" : "bg-yellow-500"
-              )} />
-              <div className="flex-1">
-                <p className="text-xs font-semibold">
-                  {backendOnline ? 'Python Backend Active' : 'Gemini Fallback Mode'}
-                </p>
-                <p className="text-[10px] text-muted-foreground">
-                  {backendOnline ? `${onlineCount} agents online` : 'Backend offline — using direct Gemini API'}
-                </p>
+          <CardContent className="space-y-4 flex-1 flex flex-col justify-between">
+            <div className="space-y-4">
+              <div className="flex items-center gap-3 p-3 rounded-md border border-border bg-secondary/40">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'w-2.5 h-2.5 rounded-full shrink-0',
+                    backendOnline === null
+                      ? 'bg-muted-foreground'
+                      : backendOnline
+                        ? 'bg-emerald-500'
+                        : 'bg-amber-500'
+                  )}
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">
+                    {backendOnline === null
+                      ? 'Έλεγχος σύνδεσης'
+                      : backendOnline
+                        ? 'Ενεργός τοπικός server Python'
+                        : 'Λειτουργία browser (άμεσο API)'}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {backendOnline === null
+                      ? 'Γίνεται έλεγχος της διεπαφής backend.'
+                      : backendOnline
+                        ? `${onlineCount} από ${totalAgents} agents έτοιμοι για χρήση.`
+                        : 'Ο τοπικός server δεν απαντά. Η παραγωγή εκτελείται απευθείας μέσω API.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-3 rounded-md border border-border bg-background">
+                  <p className="text-xs text-muted-foreground">Εκπαιδευτικά εργαλεία</p>
+                  <p className="text-lg font-medium tabular-nums mt-0.5">
+                    {backendOnline ? `${onlineEducationCount}/${educationAgents.length}` : educationAgents.length}
+                  </p>
+                </div>
+                <div className="p-3 rounded-md border border-border bg-background">
+                  <p className="text-xs text-muted-foreground">Έγγραφα LaTeX</p>
+                  <p className="text-lg font-medium tabular-nums mt-0.5">
+                    {backendOnline ? `${onlineDocumentCount}/${documentAgents.length}` : documentAgents.length}
+                  </p>
+                </div>
               </div>
             </div>
 
-            {/* Agent grid */}
-            <div className="space-y-3">
-              <div>
-                <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">Education ({getEducationAgents().length})</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {getEducationAgents().map(a => {
-                    const isOnline = agentStatuses[a.id] === 'online' || !backendOnline;
-                    return (
-                      <div
-                        key={a.id}
-                        title={`${a.name} — ${isOnline ? 'Online' : 'Offline'}`}
-                        className={cn(
-                          "px-2 py-1 rounded-md text-[10px] font-medium border transition-all cursor-default",
-                          isOnline
-                            ? "bg-cyan-500/10 text-cyan-700 border-cyan-500/20 dark:text-cyan-400"
-                            : "bg-red-500/10 text-red-600 border-red-500/20 opacity-50"
-                        )}
-                      >
-                        {a.name.split(' ').map(w => w[0]).join('')}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">Documents ({getDocumentAgents().length})</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {getDocumentAgents().map(a => {
-                    const isOnline = agentStatuses[a.id] === 'online' || !backendOnline;
-                    return (
-                      <div
-                        key={a.id}
-                        title={`${a.name} — ${isOnline ? 'Online' : 'Offline'}`}
-                        className={cn(
-                          "px-2 py-1 rounded-md text-[10px] font-medium border transition-all cursor-default",
-                          isOnline
-                            ? "bg-orange-500/10 text-orange-700 border-orange-500/20 dark:text-orange-400"
-                            : "bg-red-500/10 text-red-600 border-red-500/20 opacity-50"
-                        )}
-                      >
-                        {a.name.split(' ').map(w => w[0]).join('')}
-                      </div>
-                    );
-                  })}
-                </div>
+            <div className="pt-3 border-t border-border space-y-2">
+              <p className="text-xs font-medium text-muted-foreground">Συντομεύσεις</p>
+              <div className="grid grid-cols-2 gap-2">
+                <Link
+                  to="/exercise-creator"
+                  className="flex items-center gap-2 p-2.5 rounded-md border border-border text-xs font-medium hover:bg-accent transition-colors"
+                >
+                  <Layers className="w-4 h-4 text-muted-foreground shrink-0" aria-hidden="true" />
+                  <span className="truncate">Νέα Άσκηση</span>
+                </Link>
+                <Link
+                  to="/studio"
+                  className="flex items-center gap-2 p-2.5 rounded-md border border-border text-xs font-medium hover:bg-accent transition-colors"
+                >
+                  <FileText className="w-4 h-4 text-muted-foreground shrink-0" aria-hidden="true" />
+                  <span className="truncate">Doc Studio</span>
+                </Link>
               </div>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Row 3: Coverage Heatmap + Recent Exams */}
+      {/* Row 3: Syllabus Coverage Table + Recent Creations */}
       <div className="grid grid-cols-1 lg:grid-cols-7 gap-6">
-        {/* Coverage Heatmap */}
         <Card className="lg:col-span-4">
           <CardHeader>
-            <CardTitle>Κάλυψη Ύλης</CardTitle>
-            <CardDescription>Heatmap εγγράφων ανά μήνα</CardDescription>
+            <CardTitle className="text-lg">Κάλυψη Ύλης</CardTitle>
+            <CardDescription>Πλήθος εγγράφων ανά θεματική ενότητα τους τελευταίους 6 μήνες</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
-                  <tr>
-                    <th className="text-left text-xs font-medium text-muted-foreground pb-3 pr-4 min-w-[140px]">Θέμα</th>
-                    {monthLabels.map(m => (
-                      <th key={m} className="text-center text-[10px] font-medium text-muted-foreground pb-3 w-12">{m}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {heatmapData.map((row, ri) => (
-                    <tr key={ri}>
-                      <td className="text-xs font-medium py-1 pr-4 truncate max-w-[140px]">{row.topic}</td>
-                      {row.months.map((val, ci) => (
-                        <td key={ci} className="p-1">
-                          <div
-                            className={cn(
-                              "w-10 h-8 rounded-md flex items-center justify-center text-[10px] font-semibold transition-all",
-                              heatColor(val, maxHeat),
-                              val > 0 ? "text-emerald-900 dark:text-emerald-100" : "text-muted-foreground/40"
-                            )}
-                            title={`${row.topic}: ${val} ασκήσεις (${monthLabels[ci]})`}
-                          >
-                            {val || '·'}
-                          </div>
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Legend */}
-            <div className="flex items-center gap-2 mt-4 pt-3 border-t border-border">
-              <span className="text-[10px] text-muted-foreground">Λιγότερες</span>
-              <div className="flex gap-1">
-                <div className="w-4 h-4 rounded bg-secondary/50" />
-                <div className="w-4 h-4 rounded bg-emerald-200 dark:bg-emerald-900/40" />
-                <div className="w-4 h-4 rounded bg-emerald-300 dark:bg-emerald-800/60" />
-                <div className="w-4 h-4 rounded bg-emerald-400 dark:bg-emerald-700/80" />
-                <div className="w-4 h-4 rounded bg-emerald-500 dark:bg-emerald-600" />
+            {coverageData.length === 0 ? (
+              <div className="py-10 text-center text-sm text-muted-foreground border border-dashed border-border rounded-md">
+                Δεν υπάρχουν αποθηκευμένα έγγραφα για εμφάνιση κατανομής.
               </div>
-              <span className="text-[10px] text-muted-foreground">Περισσότερες</span>
-            </div>
+            ) : (
+              <>
+                <div
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Κατανομή εγγράφων ανά θεματική ενότητα και μήνα"
+                  className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
+                >
+                  <table className="w-full border-collapse">
+                    <caption className="sr-only">
+                      Πλήθος εγγράφων ανά θεματική ενότητα τους τελευταίους 6 μήνες
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col" className="text-left text-xs font-medium text-muted-foreground pb-3 pr-4 min-w-[140px]">
+                          Θέμα
+                        </th>
+                        {monthLabels.map(m => (
+                          <th key={m} scope="col" className="text-center text-xs font-medium text-muted-foreground pb-3 w-12">
+                            {m}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {coverageData.map(row => (
+                        <tr key={row.topic}>
+                          <th scope="row" className="text-left text-xs font-medium py-1 pr-4 truncate max-w-[160px]" title={row.topic}>
+                            {row.topic}
+                          </th>
+                          {row.months.map((val, ci) => (
+                            <td key={monthLabels[ci]} className="p-1">
+                              <div
+                                className={cn(
+                                  'w-10 h-8 mx-auto rounded flex items-center justify-center text-xs font-medium tabular-nums',
+                                  heatColor(val, maxHeat),
+                                  val > 0 ? 'text-emerald-950 dark:text-emerald-50' : 'text-muted-foreground/60'
+                                )}
+                                title={`${row.topic}: ${val} έγγραφα (${monthLabels[ci]})`}
+                              >
+                                {val > 0 ? val : '-'}
+                              </div>
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Legend */}
+                <div className="flex items-center gap-3 mt-4 pt-3 border-t border-border flex-wrap text-xs text-muted-foreground">
+                  <span>Λιγότερα</span>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-4 h-4 rounded bg-secondary/60 inline-block" aria-hidden="true" />
+                      0
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-4 h-4 rounded bg-emerald-200 dark:bg-emerald-900/50 inline-block" aria-hidden="true" />
+                      1-25%
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-4 h-4 rounded bg-emerald-300 dark:bg-emerald-800/70 inline-block" aria-hidden="true" />
+                      26-50%
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-4 h-4 rounded bg-emerald-400 dark:bg-emerald-700/85 inline-block" aria-hidden="true" />
+                      51-75%
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-4 h-4 rounded bg-emerald-500 dark:bg-emerald-600 inline-block" aria-hidden="true" />
+                      76-100%
+                    </span>
+                  </div>
+                  <span>Περισσότερα</span>
+                </div>
+              </>
+            )}
           </CardContent>
         </Card>
 
-        {/* Recent Exams */}
+        {/* Recent Creations */}
         <Card className="lg:col-span-3">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0">
+          <CardHeader className="flex flex-row items-start justify-between space-y-0 gap-2">
             <div>
-              <CardTitle>Πρόσφατα</CardTitle>
-              <CardDescription>Τελευταίες δημιουργίες</CardDescription>
+              <CardTitle className="text-lg">Πρόσφατα</CardTitle>
+              <CardDescription>Τελευταία αποθηκευμένα αρχεία</CardDescription>
             </div>
             <Link to="/library">
-              <Button variant="ghost" size="sm" className="text-xs gap-1">
-                View All <ArrowUpRight size={12} />
+              <Button variant="ghost" size="sm" className="text-xs gap-1 shrink-0">
+                Βιβλιοθήκη <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
               </Button>
             </Link>
           </CardHeader>
           <CardContent>
-            <div className="space-y-3">
-              {recentExams.length === 0 ? (
-                <div className="text-center py-6 text-muted-foreground text-xs">
-                  Δεν βρέθηκαν πρόσφατες εξετάσεις.
-                </div>
-              ) : recentExams.map(exam => (
-                <div key={exam.id} className="flex items-center justify-between p-3 rounded-lg bg-secondary/30 hover:bg-secondary/60 transition-colors cursor-pointer group">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 group-hover:bg-primary/20 transition-colors">
-                      <BookOpen className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium truncate">{exam.title}</p>
-                      <p className="text-[10px] text-muted-foreground">{exam.date} · {exam.questions} ερωτήσεις</p>
-                    </div>
-                  </div>
-                  <Badge variant={exam.difficulty === 'Δύσκολο' ? 'destructive' : exam.difficulty === 'Εύκολο' ? 'secondary' : 'outline'} className="shrink-0 text-[10px]">
-                    {exam.difficulty}
-                  </Badge>
-                </div>
-              ))}
-            </div>
-
-            {/* Quick Stats */}
-            <div className="mt-4 pt-3 border-t border-border grid grid-cols-2 gap-3">
-              <div className="p-3 rounded-lg bg-cyan-500/5 border border-cyan-500/10">
-                <p className="text-lg font-bold text-cyan-600 dark:text-cyan-400">{examCount + worksheetCount}</p>
-                <p className="text-[10px] text-muted-foreground">Συνολικά Αρχεία</p>
+            {recentCreations.length === 0 ? (
+              <div className="text-center py-10 space-y-3 border border-dashed border-border rounded-md px-4">
+                <p className="text-sm text-muted-foreground">Δεν υπάρχουν αποθηκευμένα διαγωνίσματα ή φυλλάδια.</p>
+                <Link to="/create" className="inline-block">
+                  <Button variant="outline" size="sm">Δημιουργία πρώτου διαγωνίσματος</Button>
+                </Link>
               </div>
-              <div className="p-3 rounded-lg bg-orange-500/5 border border-orange-500/10">
-                <p className="text-lg font-bold text-orange-600 dark:text-orange-400">{items.reduce((acc, i) => acc + (i.questions?.length || 0), 0)}</p>
-                <p className="text-[10px] text-muted-foreground">Συνολικές Ερωτήσεις</p>
-              </div>
-            </div>
+            ) : (
+              <ul className="space-y-2">
+                {recentCreations.map(item => (
+                  <li key={item.id}>
+                    <Link
+                      to={`/library?id=${encodeURIComponent(item.id)}`}
+                      className="flex items-center justify-between gap-3 p-3 rounded-md border border-border bg-background hover:bg-accent/50 transition-colors group"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-md bg-secondary text-foreground flex items-center justify-center shrink-0">
+                          {item.isWorksheet ? (
+                            <FileText className="w-4 h-4 text-muted-foreground" aria-hidden="true" />
+                          ) : (
+                            <BookOpen className="w-4 h-4 text-muted-foreground" aria-hidden="true" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium truncate group-hover:text-primary transition-colors">
+                            {item.title}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {item.date} · {item.questions} {item.questions === 1 ? 'ερώτηση' : 'ερωτήσεις'}
+                          </p>
+                        </div>
+                      </div>
+                      <Badge
+                        variant={
+                          item.difficulty === 'Δύσκολο'
+                            ? 'destructive'
+                            : item.difficulty === 'Εύκολο'
+                              ? 'secondary'
+                              : 'outline'
+                        }
+                        className="shrink-0"
+                      >
+                        {item.difficulty}
+                      </Badge>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
           </CardContent>
         </Card>
       </div>

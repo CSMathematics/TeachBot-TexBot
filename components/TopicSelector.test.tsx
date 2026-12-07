@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import TopicSelector from './TopicSelector';
+import { saveSyllabus, saveSyllabusTree } from '../services/syllabusStorage';
 
 // Mock lucide icons
 vi.mock('lucide-react', () => ({
@@ -10,10 +11,10 @@ vi.mock('lucide-react', () => ({
     Minus: () => <div data-testid="icon-minus">Minus</div>,
 }));
 
-// Mock Data
+// Mock Data (seeded into localStorage — the app's source of truth)
 const mockSyllabuses = [
-    { id: 's1', name: 'Syllabus 1', gradeLevel: 'A Lykeiou' },
-    { id: 's2', name: 'Syllabus 2', gradeLevel: 'B Lykeiou' }
+    { id: 's1', name: 'Syllabus 1', gradeLevel: 'A Lykeiou', type: 'PERSONAL' as const, description: null, createdAt: '', updatedAt: '', ownerId: null, orgId: null },
+    { id: 's2', name: 'Syllabus 2', gradeLevel: 'B Lykeiou', type: 'PERSONAL' as const, description: null, createdAt: '', updatedAt: '', ownerId: null, orgId: null }
 ];
 
 const mockTree = [
@@ -36,23 +37,16 @@ const mockTree = [
     }
 ];
 
-// Mock syllabusService
-vi.mock('../services/syllabusService', () => {
-    return {
-        fetchAllSyllabuses: vi.fn(() => Promise.resolve(mockSyllabuses)),
-        fetchSyllabusTree: vi.fn((syllabusId: string) => {
-            if (syllabusId === 's1') return Promise.resolve(mockTree);
-            return Promise.resolve([]);
-        })
-    };
-});
-
 describe('TopicSelector Component', () => {
     let onChangeMock: any;
     let onGradeLevelChangeMock: any;
 
     beforeEach(() => {
         vi.clearAllMocks();
+        localStorage.clear();
+        // Seed local storage instead of the (removed) backend API
+        mockSyllabuses.forEach(s => saveSyllabus(s));
+        saveSyllabusTree('s1', mockTree);
         onChangeMock = vi.fn();
         onGradeLevelChangeMock = vi.fn();
     });

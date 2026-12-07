@@ -21,26 +21,26 @@ interface TryAgentDialogProps {
 }
 
 const ICON_MAP: Record<string, React.ReactNode> = {
-    Brain: <Brain className="w-5 h-5" />,
-    Bot: <Bot className="w-5 h-5" />,
-    CheckCircle: <CheckCircleIcon className="w-5 h-5" />,
-    FileText: <FileText className="w-5 h-5" />,
-    FileCheck: <FileCheck className="w-5 h-5" />,
-    Copy: <CopyIcon className="w-5 h-5" />,
-    Gauge: <Gauge className="w-5 h-5" />,
-    Lightbulb: <Lightbulb className="w-5 h-5" />,
-    AlertTriangle: <AlertTriangle className="w-5 h-5" />,
-    ClipboardCheck: <ClipboardCheck className="w-5 h-5" />,
-    Network: <Network className="w-5 h-5" />,
-    ListChecks: <ListChecks className="w-5 h-5" />,
-    GitBranch: <GitBranch className="w-5 h-5" />,
-    GraduationCap: <GraduationCap className="w-5 h-5" />,
-    Shapes: <Shapes className="w-5 h-5" />,
-    Table: <Table className="w-5 h-5" />,
-    Presentation: <Presentation className="w-5 h-5" />,
-    BookMarked: <BookMarked className="w-5 h-5" />,
-    LayoutTemplate: <LayoutTemplate className="w-5 h-5" />,
-    Wrench: <Wrench className="w-5 h-5" />,
+    Brain: <Brain className="w-4 h-4" />,
+    Bot: <Bot className="w-4 h-4" />,
+    CheckCircle: <CheckCircleIcon className="w-4 h-4" />,
+    FileText: <FileText className="w-4 h-4" />,
+    FileCheck: <FileCheck className="w-4 h-4" />,
+    Copy: <CopyIcon className="w-4 h-4" />,
+    Gauge: <Gauge className="w-4 h-4" />,
+    Lightbulb: <Lightbulb className="w-4 h-4" />,
+    AlertTriangle: <AlertTriangle className="w-4 h-4" />,
+    ClipboardCheck: <ClipboardCheck className="w-4 h-4" />,
+    Network: <Network className="w-4 h-4" />,
+    ListChecks: <ListChecks className="w-4 h-4" />,
+    GitBranch: <GitBranch className="w-4 h-4" />,
+    GraduationCap: <GraduationCap className="w-4 h-4" />,
+    Shapes: <Shapes className="w-4 h-4" />,
+    Table: <Table className="w-4 h-4" />,
+    Presentation: <Presentation className="w-4 h-4" />,
+    BookMarked: <BookMarked className="w-4 h-4" />,
+    LayoutTemplate: <LayoutTemplate className="w-4 h-4" />,
+    Wrench: <Wrench className="w-4 h-4" />,
 };
 
 // Per-agent form configurations
@@ -143,7 +143,7 @@ const TryAgentDialog: React.FC<TryAgentDialogProps> = ({ agent, open, onClose })
 
     const fields = agent ? AGENT_FORMS[agent.id] || [] : [];
     const isEducation = agent?.domain === AgentDomain.EDUCATION;
-    const icon = agent ? (ICON_MAP[agent.icon] || <Bot className="w-5 h-5" />) : null;
+    const icon = agent ? (ICON_MAP[agent.icon] || <Bot className="w-4 h-4" />) : null;
 
     const handleChange = useCallback((key: string, value: any) => {
         setFormData(prev => ({ ...prev, [key]: value }));
@@ -191,12 +191,12 @@ const TryAgentDialog: React.FC<TryAgentDialogProps> = ({ agent, open, onClose })
         return (
             <div className="mt-4 space-y-3">
                 <div className="flex items-center justify-between">
-                    <h4 className="text-sm font-semibold text-green-600 dark:text-green-400 flex items-center gap-2">
+                    <h4 className="text-sm font-medium text-green-600 dark:text-green-400 flex items-center gap-2">
                         <CheckCircleIcon className="w-4 h-4" />
                         Αποτέλεσμα
                     </h4>
                     <Button variant="ghost" size="sm" onClick={handleCopy} className="gap-1.5 text-xs">
-                        {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                        {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                         {copied ? 'Αντιγράφηκε' : 'Αντιγραφή'}
                     </Button>
                 </div>
@@ -221,7 +221,7 @@ const TryAgentDialog: React.FC<TryAgentDialogProps> = ({ agent, open, onClose })
                             {icon}
                         </div>
                         <div>
-                            <div className="text-base font-bold">{agent.nameEl}</div>
+                            <div className="text-base font-medium">{agent.nameEl}</div>
                             <div className="text-xs text-muted-foreground font-normal mt-0.5">{agent.descriptionEl}</div>
                         </div>
                     </DialogTitle>

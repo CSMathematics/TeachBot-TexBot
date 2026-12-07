@@ -14,6 +14,8 @@ export interface DocStudioContainerProps {
     iconBgColor?: string;
     /** The specific wizard's configuration form to render in the left panel */
     configPanel?: ReactNode;
+    /** Pinned footer action for the left panel (e.g. primary Generate button) */
+    configFooter?: ReactNode;
     /** Any custom action buttons (like a format or download button specific to the tool) */
     actions?: ReactNode;
 
@@ -31,16 +33,34 @@ export const DocStudioContainer: React.FC<DocStudioContainerProps> = ({
     iconColor,
     iconBgColor,
     configPanel,
+    configFooter,
     actions,
     injectedCode
 }) => {
     // ─── IDE State ──────────────────────────────────────────────────────────
     const [files, setFiles] = useState<FileItem[]>([
-        { id: '1', name: 'main.tex', content: '% Generated LaTeX will appear here...' }
+        { id: '1', name: 'main.tex', content: '% Ο κώδικας LaTeX θα εμφανιστεί εδώ.' }
     ]);
     const [activeFileId, setActiveFileId] = useState<string | null>('1');
     const activeFile = files.find(f => f.id === activeFileId);
     const code = activeFile ? activeFile.content : '';
+
+    // Push newly generated LaTeX from the active tool into main.tex
+    useEffect(() => {
+        if (!injectedCode) return;
+        let targetId = '1';
+        setFiles(prev => {
+            const existingMain = prev.find(f => f.name === 'main.tex');
+            if (existingMain) {
+                targetId = existingMain.id;
+                return prev.map(f => f.id === existingMain.id ? { ...f, content: injectedCode } : f);
+            }
+            const created: FileItem = { id: Date.now().toString(), name: 'main.tex', content: injectedCode };
+            targetId = created.id;
+            return [created, ...prev];
+        });
+        setActiveFileId(targetId);
+    }, [injectedCode]);
 
     // ─── Compilation Logic ───────────────────────────────────────────────────
     const { isCompiling, pdfUrl, compileError, autoCompile, setAutoCompile, compile } = useLatexCompile(false);
@@ -94,6 +114,7 @@ export const DocStudioContainer: React.FC<DocStudioContainerProps> = ({
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
+        URL.revokeObjectURL(url);
     }, [code, activeFile?.name]);
 
     // ─── Render ─────────────────────────────────────────────────────────────
@@ -115,11 +136,12 @@ export const DocStudioContainer: React.FC<DocStudioContainerProps> = ({
                 />
             }
             configPanel={configPanel}
+            configFooter={configFooter}
             previewPanel={
                 <DocumentEditor
                     code={code}
                     onChange={handleCodeChange}
-                    title={activeFile?.name || "No file selected"}
+                    title={activeFile?.name || 'Κανένα επιλεγμένο αρχείο'}
                     isCompiling={isCompiling}
                     onCompile={handleCompile}
                     autoCompile={autoCompile}

@@ -3,71 +3,102 @@ import { Button, Textarea, Label } from '../components/ui';
 import { Table as TableIcon, Wand2, RefreshCw } from 'lucide-react';
 import { apiFormatTable } from '../services/agentApiService';
 import { DocStudioContainer } from '../components/doc-studio/DocStudioContainer';
+import { useSettings } from '../contexts/SettingsContext';
+import { ModelSelector, getTaskTypeFromPath } from '../components/ui/ModelSelector';
+import { ModelConfig } from '../lib/modelConfig';
+import { useToast } from '../components/Toast';
 
 const TableArchitect: React.FC = () => {
+    const { getEffectiveModelConfig } = useSettings();
+    const { toast } = useToast();
+
+    const modelConfig = getEffectiveModelConfig('/studio/table');
+    const modelOverride: ModelConfig = {
+        provider: modelConfig.provider,
+        model: modelConfig.model,
+    };
+
     const [loading, setLoading] = useState(false);
     const [dataInput, setDataInput] = useState('');
     const [generatedCode, setGeneratedCode] = useState<string | null>(null);
 
     const handleGenerate = async () => {
-        if (!dataInput) return;
+        if (!dataInput.trim()) return;
         setLoading(true);
         try {
-            // Simple parsing of CSV-like input for demo
-            const rows = dataInput.trim().split('\n').map(row => row.split(','));
+            const rows = dataInput.trim().split('\n').map(row => row.split(',').map(cell => cell.trim()));
             if (rows.length < 2) {
-                alert("Please provide at least a header row and one data row.");
-                setLoading(false);
+                toast('Δώστε τουλάχιστον μία γραμμή κεφαλίδων και μία γραμμή δεδομένων.', 'error');
                 return;
             }
             const headers = rows[0];
             const data = rows.slice(1);
 
-            const res = await apiFormatTable({ headers, data, style: 'booktabs' });
+            const res = await apiFormatTable({
+                headers,
+                data,
+                style: 'booktabs',
+                model: modelOverride.model,
+                provider: modelOverride.provider,
+            });
             setGeneratedCode(res.latex);
+            toast('Ο πίνακας LaTeX δημιουργήθηκε.', 'success');
         } catch (error) {
             console.error(error);
-            alert("Failed to generate table");
+            toast('Αποτυχία μορφοποίησης πίνακα.', 'error');
         } finally {
             setLoading(false);
         }
     };
 
     const configPanel = (
-        <div className="space-y-6">
+        <div className="space-y-5">
             <div className="space-y-1">
-                <h3 className="font-medium text-sm text-muted-foreground uppercase tracking-wider">Table Data</h3>
-                <p className="text-xs text-muted-foreground">Input your data in CSV format to generate a LaTeX table.</p>
+                <h3 className="font-medium text-xs text-muted-foreground ">Δεδομένα πίνακα</h3>
+                <p className="text-xs text-muted-foreground">Επικολλήστε δεδομένα σε μορφή CSV για μετατροπή σε LaTeX.</p>
             </div>
 
             <div className="space-y-4">
                 <div className="space-y-2">
-                    <Label>Raw Data (CSV)</Label>
+                    <Label htmlFor="table-csv">Δεδομένα CSV</Label>
                     <Textarea
+                        id="table-csv"
                         value={dataInput}
                         onChange={(e) => setDataInput(e.target.value)}
-                        placeholder="Name, Age, Occupation&#10;John Doe, 30, Engineer&#10;Jane Smith, 25, Designer"
-                        className="h-80 font-mono text-xs"
+                        placeholder={"Τμήμα, Μέσος Όρος, Επίδοση\nΑ1, 16.4, Καλή\nΑ2, 17.8, Πολύ καλή"}
+                        className="h-56 font-mono text-xs"
                     />
-                    <p className="text-xs text-muted-foreground">Format: Header row followed by data rows.</p>
+                    <p className="text-xs text-muted-foreground">Πρώτη γραμμή: επικεφαλίδες στηλών, επόμενες: γραμμές δεδομένων.</p>
                 </div>
-
-                <Button onClick={handleGenerate} disabled={loading || !dataInput} className="w-full">
-                    {loading ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
-                    Format Table
-                </Button>
             </div>
         </div>
     );
 
+    const configFooter = (
+        <Button type="button" onClick={handleGenerate} disabled={loading || !dataInput.trim()} className="w-full">
+            {loading ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" /> : <Wand2 className="mr-2 h-4 w-4" aria-hidden="true" />}
+            {loading ? 'Μορφοποίηση...' : 'Μορφοποίηση πίνακα'}
+        </Button>
+    );
+
+    const actions = (
+        <ModelSelector
+            pagePath="/studio/table"
+            taskType={getTaskTypeFromPath('/studio/table')}
+            compact={true}
+        />
+    );
+
     return (
         <DocStudioContainer
-            title="Table Architect"
+            title="Αρχιτέκτονας Πινάκων"
             icon={TableIcon}
-            iconColor="text-purple-500"
-            iconBgColor="bg-purple-500/10"
+            iconColor="text-cyan-500"
+            iconBgColor="bg-cyan-500/10"
             configPanel={configPanel}
+            configFooter={configFooter}
             injectedCode={generatedCode}
+            actions={actions}
         />
     );
 };

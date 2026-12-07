@@ -38,7 +38,7 @@ export const SplitEditorPreview: React.FC<SplitEditorPreviewProps> = ({
 }) => {
     return (
         <div className={`flex-1 overflow-hidden relative ${className}`}>
-            <Group direction="horizontal">
+            <Group orientation="horizontal">
                 {/* Editor Panel */}
                 <Panel
                     defaultSize={defaultEditorSize}

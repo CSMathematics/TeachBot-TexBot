@@ -58,6 +58,8 @@ export interface Question {
   parentId: string | null;
   nodeType: 'FIELD' | 'CHAPTER' | 'SECTION' | 'PARAGRAPH' | 'EXERCISE_TYPE' | 'CONTENT_ITEM';
   contentType?: 'THEORY' | 'METHODOLOGY';
+  /** Source exercise in the local exercise bank, when this question was imported from it. */
+  bankExerciseId?: string;
   orderIndex: number;
   id: string;
   content: string;
@@ -66,6 +68,30 @@ export interface Question {
   points: number;
   type: string;
   tags: string[];
+}
+
+export interface DocumentCreationMetadata {
+  source: 'exam-generator' | 'worksheet-generator';
+  topic?: string;
+  selectedTopics?: Array<{ id?: string; name: string; parentName?: string }>;
+  generationMode?: string;
+  countMode?: 'global' | 'per-section';
+  questionCount?: number;
+  gradeLevel?: string;
+  difficulty?: number;
+  durationMinutes?: number;
+  difficultyMode?: 'simple' | 'advanced';
+  difficultyDistribution?: DifficultyDistribution;
+  exerciseTypes?: ExerciseType[];
+  options?: {
+    solutions?: boolean;
+    variants?: boolean;
+    rubric?: boolean;
+    hints?: boolean;
+    pitfalls?: boolean;
+    multiMethod?: boolean;
+  };
+  examStyle?: 'standard' | 'panhellenic';
 }
 
 export interface Exam {
@@ -85,6 +111,12 @@ export interface Exam {
   type?: 'exam' | 'worksheet';
   tags?: string[];
   agents?: string[];
+  /** User-edited LaTeX source, preserved independently from structured questions. */
+  latexOverride?: string;
+  /** Per-document print/preview settings. */
+  templateConfig?: { style: string; mainColor: string; solutionsMode?: 'none' | 'inline' | 'separate' };
+  /** Snapshot of the generation choices used when this document was created. */
+  creationMetadata?: DocumentCreationMetadata;
 }
 
 // ─── Generation Parameters ──────────────────────────────────────────
@@ -122,6 +154,10 @@ export interface GenerationParams {
   mainColor?: string;
   solutionsMode?: 'none' | 'inline' | 'separate';
   exerciseTypes?: ExerciseType[];
+  /** Provider override for this specific request (used for per-page model selection) */
+  provider?: 'gemini' | 'openrouter' | 'nvidia';
+  /** Model override for this specific request */
+  model?: string;
 }
 
 export interface SectionExerciseCount {
@@ -139,6 +175,10 @@ export interface ExerciseParams {
   mode?: 'practice' | 'remedial';
   mistakes?: string[];
   exerciseTypes?: ExerciseType[];
+  /** Provider override for this specific request (used for per-page model selection) */
+  provider?: 'gemini' | 'openrouter' | 'nvidia';
+  /** Model override for this specific request */
+  model?: string;
 }
 
 export interface VariantParams {
@@ -178,6 +218,10 @@ export interface FlowchartParams {
   topic: string;
   depth: number;
   method?: string;
+  /** Provider override for this specific request (used for per-page model selection) */
+  provider?: 'gemini' | 'openrouter' | 'nvidia';
+  /** Model override for this specific request */
+  model?: string;
 }
 
 export interface MultiMethodParams {
@@ -196,17 +240,29 @@ export interface DocumentParams {
   title: string;
   content?: string;
   language?: string;
+  /** Provider override for this specific request (used for per-page model selection) */
+  provider?: 'gemini' | 'openrouter' | 'nvidia';
+  /** Model override for this specific request */
+  model?: string;
 }
 
 export interface FigureParams {
   description: string;
   type?: 'plot' | 'geometry' | 'diagram';
+  /** Provider override for this specific request (used for per-page model selection) */
+  provider?: 'gemini' | 'openrouter' | 'nvidia';
+  /** Model override for this specific request */
+  model?: string;
 }
 
 export interface TableParams {
   data: string[][];
   headers: string[];
   style?: 'scientific' | 'simple' | 'booktabs';
+  /** Provider override for this specific request (used for per-page model selection) */
+  provider?: 'gemini' | 'openrouter' | 'nvidia';
+  /** Model override for this specific request */
+  model?: string;
 }
 
 export interface PresentationParams {
@@ -214,11 +270,19 @@ export interface PresentationParams {
   slideCount: number;
   topic: string;
   theme?: string;
+  /** Provider override for this specific request (used for per-page model selection) */
+  provider?: 'gemini' | 'openrouter' | 'nvidia';
+  /** Model override for this specific request */
+  model?: string;
 }
 
 export interface BibliographyParams {
   entries: string[];
   style?: 'apa' | 'ieee' | 'chicago';
+  /** Provider override for this specific request (used for per-page model selection) */
+  provider?: 'gemini' | 'openrouter' | 'nvidia';
+  /** Model override for this specific request */
+  model?: string;
 }
 
 export interface FixParams {
@@ -242,6 +306,18 @@ export interface ExerciseResult {
   raw_equation?: string;
   solution?: string;
   topicId?: string;
+  /** Source exercise in the local exercise bank, when imported from it. */
+  bankExerciseId?: string;
+}
+
+export interface FlowchartStep {
+  label: string;
+  description?: string;
+}
+
+export interface FlowchartData {
+  mermaid: string;
+  steps: FlowchartStep[];
 }
 
 export interface LatexResult {
@@ -250,6 +326,18 @@ export interface LatexResult {
 }
 
 // ─── Syllabus Types ─────────────────────────────────────────────────
+
+export interface Syllabus {
+  id: string;
+  name: string;
+  description: string | null;
+  gradeLevel?: string | null;
+  type: 'PERSONAL' | 'ORGANIZATION';
+  createdAt: string;
+  updatedAt: string;
+  ownerId: string | null;
+  orgId: string | null;
+}
 
 export interface SyllabusField {
   Id: string;
